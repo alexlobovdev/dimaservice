@@ -6,3 +6,4 @@ backend/vendor/
 backend/storage/
 backend/bootstrap/cache/
 *.sqlite
+node_modules/

@@ -34,4 +34,15 @@ jobs:
           CATALOG=http://127.0.0.1:8097/api/catalog node ../frontend/render.mjs &
           sleep 1
           node ../test.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Test booking calendar
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
       - run: echo DB_PASSWORD=ci >.env && docker compose config -q && docker compose build backend frontend renderer

@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test-booking.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2"
+  }
+}
