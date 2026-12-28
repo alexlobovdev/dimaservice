@@ -1,0 +1,36 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, pdo_pgsql
+      - name: Test portal
+        env:
+          ADMIN_KEY: test
+          MASTER_KEY: master
+          APP_KEY: "01234567890123456789012345678901"
+          CACHE_STORE: file
+          DB_CONNECTION: sqlite
+        run: |
+          node --check frontend/public/app.js
+          cd backend
+          mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/views storage/logs
+          composer install --no-interaction --prefer-dist
+          export DB_DATABASE="$PWD/database/test.sqlite"
+          touch "$DB_DATABASE"
+          php artisan migrate --force
+          php -S 127.0.0.1:8097 -t public &
+          sleep 1
+          node ../test.mjs
+      - run: echo DB_PASSWORD=ci >.env && docker compose config -q && docker compose build backend frontend

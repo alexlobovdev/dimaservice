@@ -1,0 +1,8 @@
+.env
+*.db*
+services.json
+.DS_Store
+backend/vendor/
+backend/storage/
+backend/bootstrap/cache/
+*.sqlite

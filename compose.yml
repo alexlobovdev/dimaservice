@@ -1,0 +1,64 @@
+x-api: &api
+  build: ./backend
+  image: dimaservice-api
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DB_CONNECTION: pgsql
+    DB_HOST: db
+    DB_DATABASE: dimaservice
+    DB_USERNAME: dimaservice
+    CACHE_STORE: file
+    LOG_CHANNEL: stderr
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dimaservice
+      POSTGRES_USER: dimaservice
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","dimaservice"]
+      interval: 3s
+      retries: 20
+  backend:
+    <<: *api
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -ec "php artisan migrate --force && exec php-fpm"
+    healthcheck:
+      test: ["CMD-SHELL","php -r 'exit((int)!@fsockopen(\"127.0.0.1\",9000));'"]
+      interval: 5s
+  worker:
+    <<: *api
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: sh -c "while true; do php artisan messages:send; sleep 10; done"
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [default,crm]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=crm
+      - traefik.http.services.dimaservice.loadbalancer.server.port=80
+      - traefik.http.routers.dimaservice.rule=Host(`dimaservice.ru`)
+      - traefik.http.routers.dimaservice.entrypoints=websecure
+      - traefik.http.routers.dimaservice.tls=true
+      - traefik.http.routers.dimaservice.tls.certresolver=letsencrypt
+      - traefik.http.routers.dimaservice-http.rule=Host(`dimaservice.ru`)
+      - traefik.http.routers.dimaservice-http.entrypoints=web
+      - traefik.http.routers.dimaservice-http.middlewares=dimaservice-https
+      - traefik.http.middlewares.dimaservice-https.redirectscheme.scheme=https
+networks:
+  crm:
+    external: true
+volumes:
+  pgdata:
