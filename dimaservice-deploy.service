@@ -1,0 +1,8 @@
+[Unit]
+Description=Deploy successful DimaService main build
+After=docker.service
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/dimaservice
+ExecStart=/bin/bash /opt/dimaservice/deploy.sh
+TimeoutStartSec=1200

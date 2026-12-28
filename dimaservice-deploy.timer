@@ -1,0 +1,7 @@
+[Unit]
+Description=Check DimaService CI
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=180s
+[Install]
+WantedBy=timers.target
