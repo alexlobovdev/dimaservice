@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /opt/dimaservice
-[[ ! -f .tls-ready ]] || exit 0
+grep -qx "HTTP_MIDDLEWARE=dimaservice-https" .env && exit 0
 domain_name=dimaservice.ru
 [[ "$domain_name" =~ ^[a-z0-9.-]+$ ]] || exit 1
 if curl --fail --silent --max-time 8 --resolve "$domain_name:443:201.51.11.35" "https://$domain_name/api/catalog" >/dev/null 2>&1; then
-  touch .tls-ready
+  printf '\nHTTP_MIDDLEWARE=dimaservice-https\n' >> .env
+  if ! docker compose up -d --no-build --no-deps frontend; then
+    sed -i '/^HTTP_MIDDLEWARE=dimaservice-https$/d' .env
+    exit 1
+  fi
   echo "Valid HTTPS certificate is active for $domain_name"
   exit 0
 fi

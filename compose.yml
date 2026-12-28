@@ -60,7 +60,8 @@ services:
       - traefik.http.routers.dimaservice.tls.certresolver=letsencrypt
       - traefik.http.routers.dimaservice-http.rule=Host(`dimaservice.ru`)
       - traefik.http.routers.dimaservice-http.entrypoints=web
-      - traefik.http.routers.dimaservice-http.middlewares=dimaservice-https
+      - traefik.http.routers.dimaservice-http.middlewares=${HTTP_MIDDLEWARE:-dimaservice-preview}
+      - traefik.http.middlewares.dimaservice-preview.headers.customresponseheaders.X-Robots-Tag=noindex
       - traefik.http.middlewares.dimaservice-https.redirectscheme.scheme=https
 networks:
   crm:
