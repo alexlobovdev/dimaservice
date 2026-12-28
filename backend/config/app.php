@@ -1,3 +1,3 @@
 <?php
 
-return ['timezone' => 'Europe/Moscow', 'name' => 'DimaService'];
+return ['timezone' => 'Asia/Yekaterinburg', 'name' => 'DimaService'];

@@ -50,95 +50,48 @@ function show(html) {
   modal.showModal();
   paint();
 }
-const names = [
-  "scan-line",
-  "settings-2",
-  "disc-3",
-  "wrench",
-  "cog",
-  "thermometer-snowflake",
-  "fuel",
-  "wind",
-  "zap",
-  "circle-dot",
-];
-function cards(list) {
-  return list
-    .map(
-      (s) =>
-        '<button class="line" data-book="' +
-        s.id +
-        '"><span>' +
-        esc(s.title) +
-        "<small>" +
-        s.minutes +
-        " мин.</small></span><b>" +
-        (esc(s.price) || "Цена по запросу") +
-        "</b>" +
-        icon("chevron-right") +
-        "</button>",
-    )
-    .join("");
-}
-async function home() {
-  data = await api("catalog");
-  main.innerHTML = `<section id="diagnosis"><label>${icon("scan-line")} Диагностика автомобиля</label><h1>Не знаете,<br>что с машиной?</h1><p>Опишите, что вас беспокоит. Проверим<br> автомобиль и найдём причину.</p><button data-book="0">Записаться на диагностику ${icon("arrow-right")}</button></section>
-<div class="heading" id="services"><h2>Услуги автосервиса</h2><label class="search">${icon("search")}<input placeholder="Найти услугу" type="search"></label></div>
-<div class="grid"></div><footer>© DimaService <a href="/master">Мастер</a> <a href="/admin">Администратор</a></footer>`;
-  const categories = [...new Set(data.services.map((s) => s.category))];
-  const filter = () => {
-    const q = $(".search input").value.trim().toLowerCase();
+function home() {
+  paint();
+  if (!$(".grid")) return;
+  const initial = $(".grid").innerHTML;
+  const search = $(".search input");
+  let list;
+  const normalize = (s) => s.toLowerCase().replaceAll("ё", "е");
+  search.oninput = async () => {
+    list ??= api("catalog?list=1");
+    const result = await list;
+    const q = normalize(search.value.trim());
     $(".grid").innerHTML = q
       ? '<div class="results">' +
-        (cards(
-          data.services.filter((s) =>
-            (s.title + " " + s.category).toLowerCase().includes(q),
-          ),
-        ) || "Услуга не найдена") +
-        "</div>"
-      : categories
-          .map(
-            (c, i) =>
-              '<button class="card">' +
-              icon(names[i] || "wrench") +
-              icon("arrow-up-right") +
-              "<strong>" +
-              esc(c) +
-              "</strong><small>" +
-              data.services.filter((s) => s.category === c).length +
-              " " +
-              plural(data.services.filter((s) => s.category === c).length) +
-              "</small></button>",
-          )
-          .join("");
-    document
-      .querySelectorAll(".card")
-      .forEach(
-        (b, i) =>
-          (b.onclick = () =>
-            show(
-              "<h2>" +
-                esc(categories[i]) +
-                "</h2><small>Ориентировочные цены за работу</small>" +
-                cards(
-                  data.services.filter((s) => s.category === categories[i]),
+        (result.services
+          .filter((s) =>
+            q
+              .split(/\s+/)
+              .every((w) =>
+                normalize([s.title, s.category, s.details].join(" ")).includes(
+                  w,
                 ),
-            )),
-      );
+              ),
+          )
+          .map(
+            (s) =>
+              '<a class="line" href="' +
+              esc(s.url) +
+              '"><span>' +
+              esc(s.title) +
+              "<small>" +
+              s.minutes +
+              " мин.</small></span><b>" +
+              esc(s.price || "По запросу") +
+              "</b>" +
+              icon("chevron-right") +
+              "</a>",
+          )
+          .join("") || "Услуга не найдена") +
+        "</div>"
+      : initial;
     paint();
   };
-  function plural(n) {
-    return n % 100 >= 11 && n % 100 <= 14
-      ? "услуг"
-      : n % 10 === 1
-        ? "услуга"
-        : [2, 3, 4].includes(n % 10)
-          ? "услуги"
-          : "услуг";
-  }
-  $(".search input").oninput = filter;
-  filter();
-  if (location.hash === "#services") $("#services").scrollIntoView();
   if (location.hash === "#diagnosis") book(0);
 }
 function choose() {
@@ -188,7 +141,7 @@ async function book(id) {
   if (id && !s) return show("Услуга недоступна");
   if (!fresh.slots.length) return show("На ближайшие 30 дней мест нет");
   show(`<h2>${esc(s?.title || "Диагностика")}</h2><small>${esc(s?.price || "Цена по запросу")} · около ${s?.minutes || 60} мин. ${esc(s?.details)}</small>
-<form><div class="row"><label>Дата<select id="date"></select></label><label>Время (МСК)<select name="slot" required></select></label></div>
+<form><div class="row"><label>Дата<select id="date"></select></label><label>Время (Тюмень)<select name="slot" required></select></label></div>
 ${field("Автомобиль", "car", "", 'required placeholder="Марка и модель"')}
 <label>${id ? "Комментарий" : "Что беспокоит?"}<textarea name="note" maxlength="500" placeholder="Например, стук при повороте"></textarea></label>
 <div class="row">${field("Имя", "name", "", 'required autocomplete="name"')}${field("Телефон", "phone", "", 'required type="tel" autocomplete="tel" placeholder="+7"')}</div>
@@ -235,7 +188,7 @@ ${field("Автомобиль", "car", "", 'required placeholder="Марка и 
           r.id +
           " принята</h2><p>" +
           esc(f.elements.slot.value) +
-          " МСК · Ожидайте подтверждения мастера.</p>" +
+          " Тюмень · Ожидайте подтверждения мастера.</p>" +
           (r.token
             ? "<p>Сохраните код для входа в кабинет</p><code>" +
               esc(key) +
@@ -332,7 +285,7 @@ function admin() {
       visits
         .map(
           (v) =>
-            `<article><div><b>№${v.id} · ${v.slot} МСК · ${esc(v.service)} · ${v.minutes} мин.</b><p>${esc(v.name)} · <a href="tel:${v.phone}">${v.phone}</a> · ${esc(v.car)}</p>${esc(v.note)}</div><select data-id="${v.id}">${["Новая", "Подтверждена", "Выполнена", "Отменена"].map((x) => "<option " + (v.status === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></article>`,
+            `<article><div><b>№${v.id} · ${v.slot} Тюмень · ${esc(v.service)} · ${v.minutes} мин.</b><p>${esc(v.name)} · <a href="tel:${v.phone}">${v.phone}</a> · ${esc(v.car)}</p>${esc(v.note)}</div><select data-id="${v.id}">${["Новая", "Подтверждена", "Выполнена", "Отменена"].map((x) => "<option " + (v.status === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></article>`,
         )
         .join("") || "Записей пока нет";
     items.onchange = (e) =>
@@ -418,11 +371,7 @@ function admin() {
 }
 if (staff) login();
 else if (location.pathname === "/client") client();
-else
-  home().catch(
-    () =>
-      (main.textContent = "Не удалось загрузить каталог. Обновите страницу."),
-  );
+else home();
 async function client(mode = "login") {
   if (key) {
     try {
@@ -443,7 +392,7 @@ async function client(mode = "login") {
               v.id +
               " · " +
               v.slot +
-              " МСК</small><h3>" +
+              " Тюмень</small><h3>" +
               esc(v.service) +
               "</h3>" +
               esc(v.car) +

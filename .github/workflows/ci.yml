@@ -31,6 +31,7 @@ jobs:
           touch "$DB_DATABASE"
           php artisan migrate --force
           php -S 127.0.0.1:8097 -t public &
+          CATALOG=http://127.0.0.1:8097/api/catalog node ../frontend/render.mjs &
           sleep 1
           node ../test.mjs
-      - run: echo DB_PASSWORD=ci >.env && docker compose config -q && docker compose build backend frontend
+      - run: echo DB_PASSWORD=ci >.env && docker compose config -q && docker compose build backend frontend renderer

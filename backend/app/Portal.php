@@ -15,7 +15,7 @@ class Portal
 
     private function notify($v, $only = null)
     {
-        $msg = "DimaService №{$v->id} · {$v->status}\n{$v->service} · {$v->slot} МСК";
+        $msg = "DimaService №{$v->id} · {$v->status}\n{$v->service} · {$v->slot} (Тюмень)";
         foreach ($this->channels() as $channel) {
             if ($only && $only !== $channel) {
                 continue;
@@ -69,7 +69,7 @@ class Portal
         $result = [];
         for ($i = 0; $i < 30; $i++) {
             $day = $start->copy()->addDays($i)->toDateString();
-            for ($m = 540; $m + $minutes <= 1140; $m += 30) {
+            for ($m = 600; $m + $minutes <= 1320; $m += 30) {
                 $slot = sprintf('%s %02d:%02d', $day, intdiv($m, 60), $m % 60);
                 $t = strtotime($slot);
                 if ($t <= time()) {
@@ -90,7 +90,12 @@ class Portal
 
     public function catalog(Request $r)
     {
-        return ['services' => DB::table('services')->where('active', 1)->orderBy('id')->get(), 'slots' => $this->slots($this->item($r->integer('id'))?->minutes ?? 60)];
+        $services = DB::table('services')->where('active', 1)->orderBy('id')->get();
+        foreach ($services as $service) {
+            $service->url = '/uslugi/'.Str::slug($service->title, '-', 'ru').'-'.$service->id;
+            $service->group = '/razdel/'.(Str::slug($service->category, '-', 'ru') ?: md5($service->category));
+        }
+        return ['services' => $services, 'slots' => $r->boolean('list') ? [] : $this->slots($this->item($r->integer('id'))?->minutes ?? 60)];
     }
 
     private function lock()

@@ -44,3 +44,19 @@ if (process.env.MASTER_KEY) {
   await call("manage", {}, process.env.MASTER_KEY, 200, "master");
   await call("service", {}, process.env.MASTER_KEY, 403, "master");
 }
+const long = services.find((s) => s.minutes === 480);
+const times = await call("catalog?id=" + long.id);
+assert(
+  times.slots.length &&
+    times.slots.every((t) => t.slice(11) >= "10:00" && t.slice(11) <= "14:00"),
+);
+const root = "http://127.0.0.1:8080";
+const html = await (await fetch(root)).text();
+assert(html.includes("Тюмени") && html.includes("application/ld+json"));
+const sitemap = await (await fetch(root + "/sitemap.xml")).text();
+for (const path of [long.group, long.url]) {
+  assert(sitemap.includes(path));
+  const detail = await (await fetch(root + path)).text();
+  assert(detail.includes(long.title) && detail.includes("canonical"));
+}
+assert.equal((await fetch(root + "/missing")).status, 404);

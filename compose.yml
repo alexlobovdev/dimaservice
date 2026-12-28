@@ -38,6 +38,11 @@ services:
       backend:
         condition: service_healthy
     command: sh -c "while true; do php artisan messages:send; sleep 10; done"
+  renderer:
+    build:
+      context: ./frontend
+      dockerfile: renderer.Dockerfile
+    restart: unless-stopped
   frontend:
     build: ./frontend
     depends_on:
