@@ -44,7 +44,10 @@ services:
       dockerfile: renderer.Dockerfile
     restart: unless-stopped
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        APP_REVISION: ${APP_REVISION:-}
     depends_on:
       backend:
         condition: service_healthy

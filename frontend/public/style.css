@@ -1559,3 +1559,10 @@ dialog .panel-box {
     font-size: 13px;
   }
 }
+body:has(.app-version) { padding-bottom: 34px; }
+.app-version { position: fixed; right: 12px; bottom: 8px; z-index: 2; max-width: calc(100% - 24px); padding: 4px 9px; border: 1px solid #e1e7f0; border-radius: 7px; background: #ffffffed; color: #59657b; font-size: 11px; line-height: 1.5; }
+body:has(dialog[open]) .app-version { display: none; }
+@media print {
+  body:has(.app-version) { padding-bottom: 0; }
+  .app-version { display: none !important; }
+}

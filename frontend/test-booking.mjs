@@ -3,8 +3,13 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
+let buildInfo = { revision: '0123456789abcdef0123456789abcdef01234567', builtAt: '2026-12-29T06:00:00Z' };
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
+  if (path === '/components/build.js') {
+    res.setHeader('Content-Type', 'text/javascript');
+    return res.end('export const build = ' + JSON.stringify(buildInfo) + ';');
+  }
   if (
     [
       "/app.js",
@@ -80,7 +85,15 @@ try {
     return route.fulfill({ json: { services, slots } });
   });
   await page.goto(root);
+  await page.locator('.app-version').waitFor();
+  assert.equal(await page.locator('.app-version').innerText(), 'Версия 0123456');
+  assert((await page.locator('.app-version').getAttribute('title')).includes(buildInfo.revision));
+  assert((await page.locator('.app-version').getAttribute('title')).includes('11:00'));
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await page.locator('.app-version').isVisible(), false);
+  await page.emulateMedia({ media: 'screen' });
   await page.click("#start");
+  assert.equal(await page.locator('.app-version').isVisible(), false);
   await page.waitForSelector("#service-filter");
   await page.fill("#service-filter", "несуществующая");
   assert(await page.locator("#no-services").isVisible());
@@ -520,6 +533,15 @@ try {
   await page.goto(root + '/master/');
   await page.waitForSelector('.staff-shell');
   assert(await page.locator('.staff-shell').isVisible(), 'Trailing-slash master route must keep the master session');
+  assert.equal(await page.locator('.app-version').innerText(), 'Версия 0123456');
+  buildInfo = { ...buildInfo, revision: '' };
+  await page.goto(root);
+  await page.locator('.app-version').waitFor();
+  assert.equal(await page.locator('.app-version').innerText(), 'Сборка 29.12.2026, 11:00');
+  buildInfo = { revision: null, builtAt: null };
+  await page.goto(root);
+  await page.locator('.app-version').waitFor();
+  assert.equal(await page.locator('.app-version').innerText(), 'Локальная сборка');
   console.log(
     "Client history, follow-up booking, staff calendar, navigation, lookup, order layout and printing passed.",
   );
