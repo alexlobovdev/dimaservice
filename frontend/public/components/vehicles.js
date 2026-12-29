@@ -7,8 +7,8 @@ import {
 } from "./order-utils.js";
 import { data, update } from "./staff.js";
 export function vehicleSearch(root, visit) {
-  root.innerHTML = `<form class="finder"><label>Госномер с регионом или VIN<input name="identifier" maxlength="30" placeholder="А123ВС72 или 17 символов VIN" required value="${esc(visit ? carKey(visit) : "")}"></label>
-    <button>${icon("search")} Найти</button></form><div class="found"></div>`;
+  root.innerHTML = `<form class="finder vehicle-finder"><label>Найти автомобиль<span>По госномеру с регионом или VIN</span><input name="identifier" maxlength="30" placeholder="А123ВС72 или VIN из 17 символов" required value="${esc(visit ? carKey(visit) : "")}"></label>
+    <button>${icon("search")} Найти автомобиль</button></form><div class="found"></div>`;
   const finder = root.querySelector("form"),
     result = root.querySelector(".found");
   let seq = 0,
@@ -53,13 +53,14 @@ export function vehicleSearch(root, visit) {
     );
     if (cars.size)
       result.innerHTML =
-        "<h3>Автомобили из записей</h3>" +
+        '<div class="staff-section-heading"><h2>Автомобили из записей</h2><span>Выберите автомобиль или найдите по номеру</span></div><div class="staff-vehicles">' +
         [...cars.values()]
           .map(
             (v) =>
-              `<button class="recent" data-key="${esc(carKey(v))}">${esc(carKey(v))} · ${esc(v.car)}</button>`,
+              `<button type="button" class="staff-vehicle" data-key="${esc(carKey(v))}"><span class="staff-car-icon">${icon("car-front")}</span><strong>${esc(v.car || "Автомобиль")}</strong><b>${esc(carKey(v))}</b><small>${esc(v.name)}</small><span class="staff-vehicle-link">Открыть карточку ${icon("arrow-up-right")}</span></button>`,
           )
-          .join("");
+          .join("") + '</div>';
+    else result.innerHTML = '<div class="staff-empty"><h3>Найдите первый автомобиль</h3><p>Введите госномер или VIN. Если карточки ещё нет, её можно создать вручную.</p></div>';
     result.onclick = (e) => {
       const b = e.target.closest("[data-key]");
       if (b) {

@@ -36,14 +36,14 @@ export function providerSettings(root, settings) {
     }
   };
 }
-import {overview,vehicleHeading,historyView,photoLink,bindPhotos,engine,date,num} from "./vehicle-overview.js";
+import {overview,vehicleHeading,historyView,photoLink,bindPhotos,engine,date} from "./vehicle-overview.js";
 const specs=["model","year","plate","vin","engine","drive","gearbox","body","color"];
 export function vehicleCard(root,{vehicle:car,history,plateApi,report,identifier},visit){
  const form=root.querySelector("form.vehicle");
  const header=root.querySelector(".auto-head"),nav=root.querySelector(".auto-nav"),bar=root.querySelector(".external"),overviewEl=root.querySelector(".auto-overview"),details=root.querySelector(".report-data");
  const $=sel=>root.querySelector(sel);
  root.querySelector(".auto-history").innerHTML=historyView(history);
- let active=car.id||report?"overview":"edit",scope="all",quote=null,busy=false,raw=null,choose,category,loading=false,problem="",showOrder=!report;
+ let active=car.id||report?"overview":"report",quote=null,busy=false,raw=null,choose,category,loading=false,problem="";
  const call=(mode,extra={})=>api("workshop/report",{identifier,mode,...extra});
  const label=()=>report?.status==="running"?"Собирается":statuses[report?.status]||"";
  function show(activePane,jump,scroll=true){
@@ -53,7 +53,7 @@ export function vehicleCard(root,{vehicle:car,history,plateApi,report,identifier
    root.querySelectorAll("[data-pane]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pane===active)));
    bar.hidden=active==="history"||active==="edit"&&!!report;
    if(active==="report"){
-     if(!report){showOrder=true;toolbar()}
+     if(!report)toolbar();
      if(raw&&!choose)choose=showReport(details,raw,category);
      else if(choose&&jump)choose(jump);
    }
@@ -97,29 +97,20 @@ export function vehicleCard(root,{vehicle:car,history,plateApi,report,identifier
    }finally{loading=false;toolbar()}
  }
  function toolbar(){
-   const archive=report?.archive||[],running=report?.status==="running";
+   const archive=report?.archive||[],running=report?.status==="running",created=report?.created||archive.find(r=>r.id===report?.id)?.created_at;
    const variants=report?.variants||[];
    bar.innerHTML=`<div class="auto-tools">
-   <div class="auto-provider">${icon("file-text")}<div><b>AvtoVinCod${report?.created?" · "+esc(date(report.created)):""}</b>
-   <small>${report?esc(label())+" · "+(report.cost!=null?num(report.cost)+" ₽":"Стоимость не указана"):"Архивных отчётов нет"}</small></div></div>
-   ${archive.length>1?`<select data-archive aria-label="Архив отчётов">${archive.map(r=>`<option value="${Number(r.id)}" ${r.id===report.id?"selected":""}>№${Number(r.id)} · ${esc(date(r.created_at))} ${esc(r.created_at.slice(11,16))}</option>`).join("")}</select>`:""}
+   <div class="auto-provider">${icon("file-text")}<div><b>${report?"Сохранённый отчёт":"История автомобиля"}${created?" · "+esc(date(created)):""}</b>
+   <small>${report?esc(label()):"Сохранённых отчётов пока нет"}</small></div></div>
+   ${archive.length>1?`<select data-archive aria-label="Сохранённые отчёты">${archive.map(r=>`<option value="${Number(r.id)}" ${r.id===report.id?"selected":""}>${esc(date(r.created_at))} ${esc(r.created_at.slice(11,16))} · №${Number(r.id)}</option>`).join("")}</select>`:""}
    ${report?`<button class="auto-soft" type="button" data-copy>${icon("import")} Заполнить из отчёта</button>`:""}
-   ${!plateApi?"<small>Проверки отключены администратором</small>":running?`<button type="button" data-report>${icon("refresh-cw")} Обновить статус</button>`:report?`<button type="button" class="auto-plain" data-open-order>${showOrder?"Закрыть":"Новый отчёт"}</button>`:""}
+   ${!plateApi?"<small>Новые проверки отключены. Сохранённые отчёты доступны.</small>":running?`<button type="button" data-report>${icon("refresh-cw")} Обновить статус</button>`:!quote?`<button type="button" data-report>${icon("file-search")} Заказать отчёт</button>`:""}
    </div>
    ${variants.length>1?`<label class="auto-select">Выберите комплектацию для заполнения<select data-variant><option value="">Только общие характеристики</option>${variants.map((v,i)=>`<option value="${i}">${esc([v.title||v.model,v.gearbox,v.drive,v.engine,v.matched&&"Совпадает с регистрацией"].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`:""}
-   ${plateApi&&!running&&showOrder?`<div class="report-order"><label>Состав отчёта<select data-scope><option value="all">Все доступные проверки</option><option value="decode">Только комплектация${report?.vehicle.vin?" по VIN":""}</option></select></label>
-   <button type="button" data-report>${quote?.fits?(quote.retry?"Повторить запрос до ":"Заказать отчёт до ")+num(quote.limit)+" ₽":"Узнать цену отчёта"}</button>
-   ${quote?`<div><b>До ${num(quote.limit)} ₽ · ${esc(quote.lookup)} · проверок в запросе ${Number(quote.count)}</b>
-   ${quote.retry?"<small>Повтор предыдущего запроса с прежним номером операции.</small>":`<details><summary>Что войдёт в отчёт</summary>${quote.plan.map(b=>`<p>${esc(b.name||b.code)} · ${b.run==="never"?esc(b.reason||"Недоступно"):b.run==="now"?"Запустится":"Зависит от других проверок"}</p>`).join("")}</details>`}
-   ${quote.fits?"":"<small>Недостаточно средств на счёте AvtoVinCod.</small>"}</div>`:"<small>Расчёт цены бесплатный. Покупка после подтверждения.</small>"}
-   </div>`:""}
+   ${plateApi&&!running&&quote?`<div class="report-confirm" role="group" aria-label="Подтверждение заказа отчёта"><div><b>${quote.fits?"Получить новый отчёт по этому автомобилю?":"Заказать отчёт сейчас нельзя"}</b><small>${quote.fits?"Запросим все доступные проверки. Сохранённые отчёты останутся в истории.":"Обратитесь к администратору сервиса."}</small></div><div class="report-confirm-actions">${quote.fits?'<button type="button" data-report>Подтвердить</button>':""}<button type="button" class="auto-plain" data-cancel-report>Отмена</button></div></div>`:""}
    <output role="status"></output>`;
    const find=s=>bar.querySelector(s);
-   if(find("[data-scope]")){
-     const select=find("[data-scope]");select.value=scope;
-     select.onchange=()=>{scope=select.value;quote=null;problem="";toolbar()};
-   }
-   if(find("[data-open-order]"))find("[data-open-order]").onclick=()=>{showOrder=!showOrder;quote=null;problem="";toolbar()};
+   if(find("[data-cancel-report]"))find("[data-cancel-report]").onclick=()=>{quote=null;problem="";toolbar();find("[data-report]")?.focus({preventScroll:true})};
    if(find("[data-copy]"))find("[data-copy]").onclick=()=>{
      const variant=find("[data-variant]")?.value;
      const v={...report.vehicle,...(variant?report.variants[Number(variant)]:{})};
@@ -136,7 +127,7 @@ export function vehicleCard(root,{vehicle:car,history,plateApi,report,identifier
      show("edit");
    };
    if(find("[data-archive]"))find("[data-archive]").onchange=e=>{const id=Number(e.target.value);e.target.value=report.id;request("read",{report:id})};
-   if(find("[data-report]"))find("[data-report]").onclick=()=>running?request("poll",{report:report.id}):quote?.fits?request("order",{ticket:quote.ticket}):request("quote",{scope,report:scope==="decode"&&report?.vehicle.vin?report.id:undefined});
+   if(find("[data-report]"))find("[data-report]").onclick=()=>running?request("poll",{report:report.id}):quote?.fits?request("order",{ticket:quote.ticket}):request("quote",{scope:"all"});
    bar.querySelectorAll("button,select").forEach(b=>b.disabled=busy||loading);
    find("output").textContent=problem;
    paint();
@@ -149,14 +140,17 @@ export function vehicleCard(root,{vehicle:car,history,plateApi,report,identifier
    problem="";
    if(mode==="quote")quote=res;
    else{
-    report=res;quote=null;raw=null;choose=null;category=null;showOrder=false;
+    report=res;quote=null;raw=null;choose=null;category=null;
     if(mode==="order")active="overview";
     mount();
    }
   }catch(err){
    if(mode==="order"&&[402,409,422].includes(err.status))quote=null;
-   problem=({402:"Недостаточно средств на счёте AvtoVinCod.",404:"Отчёт недоступен.",409:"Уже есть запрос. Проверьте цену ещё раз.",422:"Проверьте номер и доступные источники или обновите расчёт.",503:"AvtoVinCod временно недоступен. Повторите запрос."})[err.status]||err.message;
-  }finally{busy=false;toolbar()}
+   problem=({402:"Заказать отчёт сейчас нельзя. Обратитесь к администратору сервиса.",404:"Отчёт недоступен.",409:"Запрос уже создавался. Нажмите «Заказать отчёт», чтобы продолжить проверку.",422:"Проверьте VIN или госномер и повторите заказ.",503:"Источник временно недоступен. Повторите запрос позже."})[err.status]||err.message;
+  }finally{
+   busy=false;toolbar();
+   if(mode==="quote"&&quote)bar.querySelector(quote.fits?"[data-report]":"[data-cancel-report]")?.focus({preventScroll:true});
+  }
  }
  function mount(){
    const n=Object.keys(report?.sections||{}).length;

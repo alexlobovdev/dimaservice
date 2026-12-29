@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test-booking.mjs"
+    "test": "node test-booking.mjs && node test-reports.mjs"
   },
   "devDependencies": {
     "playwright": "1.58.2"

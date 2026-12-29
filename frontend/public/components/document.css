@@ -1,0 +1,85 @@
+.document-dialog, .staff-workspace .document-dialog { width: min(96%, 1100px); padding: 0; background: #edf1f7; border-radius: 16px; }
+.document-toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 18px; padding: 18px 24px; background: white; border-bottom: 1px solid #dfe5ef; }
+.document-toolbar > div { flex: 1; min-width: 0; }
+.document-toolbar b { display: block; font-size: 13px; }
+.document-toolbar small { display: block; font-size: 11px; color: #8190a6; margin-top: 3px; }
+.document-toolbar button { padding: 12px 16px; font-size: 12px; flex-shrink: 0; gap: 7px; }
+.document-toolbar button:first-child { background: #f0f4fc; color: #4b6697; }
+.document-toolbar svg { width: 16px; height: 16px; }
+.document-dialog > output:empty { display: none; }
+.paper-preview { padding: 32px; overflow: auto; }
+.paper-preview #paper { display: block; max-width: 794px; min-height: 1050px; box-sizing: border-box; margin: auto; padding: 48px; background: white; color: #17243b; box-shadow: 0 6px 28px #17243b12; font: 12px/1.6 Arial, sans-serif; overflow-wrap: anywhere; }
+#paper .document-brand { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 22px; border-bottom: 2px solid #254773; }
+#paper .document-brand > b { font-size: 24px; letter-spacing: -.06em; color: #17243b; }
+#paper .document-brand b > span { font-weight: 400; color: #52719e; }
+#paper .document-brand > div { text-align: right; font-size: 11px; }
+#paper .document-brand small { display: block; font-size: 10px; color: #6c7c93; }
+#paper .document-heading { margin: 26px 0; }
+#paper .document-heading > span { font-size: 9px; letter-spacing: .1em; color: #7c899c; }
+#paper .document-heading h1 { font: bold 26px/1.25 Arial, sans-serif; letter-spacing: -.03em; margin: 9px 0 15px; }
+#paper .document-heading > div { display: flex; justify-content: space-between; gap: 16px; font-size: 11px; color: #5f718b; }
+#paper .document-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; padding: 20px 0; border-top: 1px solid #dfe5ef; border-bottom: 1px solid #dfe5ef; }
+#paper .document-detail { margin: 16px 0; break-inside: avoid; }
+#paper .document-detail > span { display: block; font-size: 10px; color: #6e7d94; margin-bottom: 5px; }
+#paper .document-detail p { font-size: 12px; margin: 0; line-height: 1.6; white-space: pre-line; }
+#paper .document-parties .document-detail { margin: 0; }
+#paper .document-vehicle { display: block; padding: 20px; margin: 24px 0; background: #f5f7fa; border: 1px solid #e7ecf3; border-radius: 6px; }
+#paper .document-vehicle h2 { font-size: 10px; font-weight: 400; text-transform: uppercase; letter-spacing: .08em; color: #6e7d94; margin: 0 0 8px; }
+#paper .document-vehicle > strong { display: block; font-size: 16px; }
+#paper .document-vehicle > div { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
+#paper .document-vehicle .document-detail { margin-bottom: 0; }
+#paper .document-body { display: block; }
+#paper table { width: 100%; border-collapse: collapse; font-size: 11px; margin: 24px 0 0; table-layout: fixed; }
+#paper th, #paper td { padding: 10px 8px; border: 0; border-bottom: 1px solid #dfe5ef; text-align: left; vertical-align: top; }
+#paper th { color: #5a6f8c; font-size: 10px; font-weight: 600; }
+#paper thead { background: #edf2f8; display: table-header-group; }
+#paper th:first-child { width: 44%; }
+#paper td:nth-child(n+3), #paper th:nth-child(n+3) { text-align: right; }
+#paper .document-group th { text-align: left; font-size: 11px; color: #253c5c; background: #f8fafd; padding-top: 16px; }
+#paper[data-kind=inspection] td, #paper[data-kind=inspection] th { text-align: left; white-space: normal; }
+#paper[data-kind=inspection] th:first-child { width: 25%; }
+#paper[data-kind=inspection] th:last-child { width: 45%; }
+#paper .document-total { display: flex; align-items: center; justify-content: flex-end; gap: 24px; padding: 16px 8px; border-bottom: 2px solid #254773; margin-bottom: 24px; }
+#paper .document-total span { font-size: 11px; color: #6e7d94; }
+#paper .document-total strong { font-size: 18px; }
+#paper .document-body > p { font-size: 11px; color: #5b6c83; padding: 14px 0; }
+#paper .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 40px; padding-top: 20px; border-top: 1px solid #dfe5ef; break-inside: avoid; }
+#paper .signatures span, #paper .signatures small { display: block; font-size: 10px; color: #7c899c; }
+#paper .signatures b { display: block; margin: 8px 0 20px; font-size: 12px; }
+#paper .signatures p { font-size: 11px; margin: 8px 0; }
+#paper .document-footer { display: flex; justify-content: space-between; gap: 20px; padding-top: 28px; margin-top: 36px; border-top: 1px solid #e7ecf3; font-size: 8px; color: #7c899c; }
+@media (max-width: 640px) {
+  .document-toolbar { padding: 12px; flex-wrap: wrap; gap: 10px; }
+  .document-toolbar > div { order: -1; flex-basis: 100%; }
+  .document-toolbar button { flex: 1; padding: 11px 8px; font-size: 11px; }
+  .paper-preview { padding: 12px; }
+  .paper-preview #paper { padding: 22px 16px; min-height: 0; }
+  #paper .document-brand > b { font-size: 19px; }
+  #paper .document-brand > div { font-size: 9px; }
+  #paper .document-brand small { font-size: 8px; }
+  #paper .document-heading h1 { font-size: 23px; }
+  #paper .document-parties { grid-template-columns: 1fr; gap: 20px; }
+  #paper .document-vehicle { padding: 14px; }
+  #paper .document-vehicle > div { grid-template-columns: 1fr; gap: 0; }
+  #paper table { font-size: 9px; }
+  #paper th, #paper td { padding: 8px 3px; }
+  #paper .document-total { gap: 12px; justify-content: space-between; }
+  #paper .document-total strong { font-size: 16px; }
+  #paper .signatures { grid-template-columns: 1fr; gap: 20px; }
+  #paper .document-footer { flex-direction: column; gap: 6px; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body:has(> #paper) { margin: 0; }
+  body > #paper { display: block; width: 100%; color: #17243b; font: 10pt/1.5 Arial, sans-serif; }
+  #paper .document-heading h1 { font-size: 21pt; }
+  #paper .document-parties { grid-template-columns: 1fr 1fr; }
+  #paper .document-vehicle > div { grid-template-columns: 1.7fr 1fr; }
+  #paper .signatures { grid-template-columns: 1fr 1fr; }
+  #paper .document-footer { flex-direction: row; }
+  #paper table { font-size: 9pt; }
+  #paper th, #paper td { padding: 8px 6px; border-bottom: 1px solid #cbd4e0; }
+  #paper tr, #paper .document-vehicle, #paper .document-heading { break-inside: avoid; }
+  #paper table, #paper .document-body { break-inside: auto; }
+  #paper { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

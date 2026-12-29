@@ -6,7 +6,9 @@ export function stamp(d){
  const s=String(d??"");
  const a=s.match(/^(\d{4})-(\d\d)-(\d\d)/);
  const b=s.match(/^(\d\d)\.(\d\d)\.(\d{4})/);
- return a?a[0]:b?[b[3],b[2],b[1]].join("-"):"";
+ const key=a?a[0]:b?[b[3],b[2],b[1]].join("-"):"";
+ const parsed=new Date(key+"T00:00:00Z");
+ return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===key?key:"";
 }
 export function date(d){
  const key=stamp(d);
@@ -30,7 +32,7 @@ export function bindPhotos(root){
 }
 
 export function mileageSeries(records=[]){
- return records.map(r=>[stamp(r.date_of_diagnosis),r.car_mileage==null||r.car_mileage===""?NaN:Number(String(r.car_mileage).replace(/\s/g,""))]).filter(([d,n])=>d&&Number.isFinite(n)&&n>=0).sort((a,b)=>a[0].localeCompare(b[0]));
+ return (Array.isArray(records)?records:[]).filter(r=>r&&typeof r==="object").map(r=>[stamp(r.date_of_diagnosis),r.car_mileage==null||r.car_mileage===""?NaN:Number(String(r.car_mileage).replace(/\s/g,""))]).filter(([d,n])=>d&&Number.isFinite(n)&&n>=0).sort((a,b)=>a[0].localeCompare(b[0]));
 }
 export function graph(points,unit){
  if(points.length<2)return "";

@@ -1,4 +1,4 @@
-import { modal, $, esc } from "./core.js";
+import { modal, esc, icon, paint } from "./core.js";
 import { money, lineTotal, billable } from "./order-utils.js";
 
 export const types = {
@@ -14,7 +14,7 @@ export const types = {
 };
 const date = (s) => (s ? s.split("-").reverse().join(".") : "________________");
 const detail = (name, value) =>
-  `<p><b>${name}</b> — ${esc(value || "________________________")}</p>`;
+  `<div class="document-detail"><span>${name}</span><p>${esc(value || "Не указано")}</p></div>`;
 const price = (value) =>
   value == null ? "—" : money(Math.round(Number(value) * 100));
 const amount = (lines) => lines.reduce((sum, l) => sum + lineTotal(l), 0);
@@ -25,7 +25,7 @@ function positions(lines) {
       const selected = lines.filter((l) => (l.group || "Работа") === g);
       if (!selected.length) return "";
       return (
-        `<tr><th colspan="5">${["Работы", "Запчасти сервиса", "Расходные материалы"][i]}</th></tr>` +
+        `<tr class="document-group"><th colspan="5">${["Работы", "Запчасти сервиса", "Расходные материалы"][i]}</th></tr>` +
         selected
           .map(
             (l) =>
@@ -36,7 +36,7 @@ function positions(lines) {
     })
     .join("");
   return `<table><thead><tr><th>Наименование и артикул</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr></thead><tbody>${rows}</tbody></table>
-    <p><b>Итого — ${lines.some((l) => l.price == null) ? "по согласованию" : money(amount(lines))}</b></p>`;
+    <div class="document-total"><span>Итого по документу</span><strong>${lines.some((l) => l.price == null) ? "По согласованию" : money(amount(lines))}</strong></div>`;
 }
 function checklist(o) {
   return `<table><thead><tr><th>Узел</th><th>Состояние</th><th>Замечания</th></tr></thead><tbody>${o.checks.map((c) => `<tr><td>${esc(c.area)}</td><td>${esc(c.result)}</td><td>${esc(c.note)}</td></tr>`).join("")}</tbody></table>`;
@@ -135,46 +135,57 @@ function body(o, kind) {
   }
 }
 export function printDocument(visit, { kind, order: o, revision }) {
-  const car = o.vehicle || {},
-    c = o.contact;
-  const vehicle = [
-    car.model || c.car,
-    car.year,
-    car.color,
-    car.plate,
-    car.vin,
-    !o.vehicle && c.identifier,
-    o.mileage && o.mileage + " км",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const car = o.vehicle || {}, c = o.contact || visit;
   const documentTitle = types[kind] + " №" + visit.id + "-" + revision;
+  const stamp = ["contract", "intake"].includes(kind) ? o.date : ["release", "done", "warranty"].includes(kind) ? o.issued || o.created : o.created;
   const sheet = document.createElement("div");
   sheet.id = "paper";
-  const stamp = ["contract", "intake"].includes(kind)
-    ? o.date
-    : ["release", "done", "warranty"].includes(kind)
-      ? o.issued || o.created
-      : o.created;
-  sheet.innerHTML = `<small>DimaService · Тюмень, Паровозная, 8, стр. 1 · Заказ №${visit.id} от ${date(o.date)}</small><h1>${documentTitle}</h1>
-  <p>г. Тюмень · ${date(stamp)}</p>
-  ${detail("Исполнитель", o.company)}${detail("Заказчик", [o.customer || c.name, c.phone, o.address].filter(Boolean).join(", "))}
-  ${detail("Автомобиль", vehicle)}${kind === "contract" || o.aggregates ? detail("Номера агрегатов", o.aggregates) : ""}
-  ${body(o, kind)}
-  <div class="signatures"><p>Исполнитель ___________________ / ${esc(o.technician)} &nbsp; М.П. (при наличии)</p>
-  <p>Заказчик __________________ / ${esc(o.customer || c.name)}</p></div>`;
-  document.body.append(sheet);
-  const previous = document.title;
-  document.title = documentTitle;
-  modal.close();
-  window.addEventListener(
-    "afterprint",
-    () => {
-      sheet.remove();
-      document.title = previous;
-      if (!modal.open && $("#order")) modal.showModal();
-    },
-    { once: true },
-  );
-  window.print();
+  sheet.dataset.kind = kind;
+  sheet.innerHTML = `<div class="document-brand"><b>DIMA<span>SERVICE</span></b><div>Автосервис · Тюмень<small>Паровозная, 8, стр. 1</small></div></div>
+    <div class="document-heading"><span>ЗАКАЗ №${Number(visit.id)} · ВЕРСИЯ ${Number(revision)}</span><h1>${esc(types[kind])}</h1><div><b>№ ${Number(visit.id)}-${Number(revision)}</b><span>г. Тюмень · ${esc(date(stamp?.slice(0, 10)))}</span></div></div>
+    <div class="document-parties">${detail("Исполнитель", o.company)}${detail("Заказчик", [o.customer || c.name, c.phone, o.address].filter(Boolean).join("\n"))}</div>
+    <section class="document-vehicle"><h2>Автомобиль</h2><strong>${esc([car.model || c.car, car.year, car.color].filter(Boolean).join(" · "))}</strong><div>${detail("Госномер / VIN", [car.plate, car.vin, !o.vehicle && c.identifier].filter(Boolean).join(" · "))}${detail("Пробег при приёмке", o.mileage != null ? Number(o.mileage).toLocaleString("ru-RU") + " км" : "")}</div>${kind === "contract" || o.aggregates ? detail("Номера агрегатов", o.aggregates) : ""}</section>
+    <section class="document-body">${body(o, kind)}</section>
+    <div class="signatures"><div><span>Исполнитель</span><b>${esc(o.technician || "Мастер-приёмщик")}</b><p>Подпись ____________________</p><small>М.П. (при наличии)</small></div><div><span>Заказчик</span><b>${esc(o.customer || c.name)}</b><p>Подпись ____________________</p><small>С документом ознакомлен</small></div></div>
+    <div class="document-footer">DimaService · Заказ №${Number(visit.id)} от ${esc(date(o.date))}<span>${esc(types[kind])} · №${Number(visit.id)}-${Number(revision)}</span></div>`;
+  const previous = { nodes: [...modal.childNodes], className: modal.className, label: modal.getAttribute("aria-label"), scroll: modal.scrollTop, focus: document.activeElement };
+  modal.replaceChildren();
+  modal.className = "document-dialog";
+  modal.setAttribute("aria-label", "Просмотр документа: " + types[kind]);
+  modal.innerHTML = `<div class="document-toolbar"><button type="button" data-document-back>${icon("arrow-left")} К заказ-наряду</button><div><b>${esc(types[kind])}</b><small>Предпросмотр · формат A4</small></div><button type="button" data-document-print>${icon("printer")} Печать / PDF</button></div><output role="status"></output><div class="paper-preview"></div>`;
+  const preview = modal.querySelector(".paper-preview");
+  preview.append(sheet);
+  function back() {
+    modal.removeEventListener("cancel", cancel);
+    modal.replaceChildren(...previous.nodes);
+    modal.className = previous.className;
+    modal.setAttribute("aria-label", previous.label || "Заказ-наряд");
+    modal.scrollTop = previous.scroll;
+    previous.focus?.focus({ preventScroll: true });
+  }
+  function cancel(e) { e.preventDefault(); back(); }
+  modal.addEventListener("cancel", cancel);
+  modal.querySelector("[data-document-back]").onclick = back;
+  modal.querySelector("[data-document-print]").onclick = () => {
+    const title = document.title, scroll = modal.scrollTop;
+    document.title = documentTitle;
+    document.body.append(sheet);
+    modal.close();
+    const restore = () => {
+      window.removeEventListener("afterprint", restore);
+      document.title = title;
+      preview.append(sheet);
+      if (!modal.open) modal.showModal();
+      modal.scrollTop = scroll;
+    };
+    window.addEventListener("afterprint", restore, { once: true });
+    try { window.print(); } catch {
+      restore();
+      modal.querySelector("output").textContent = "Не удалось открыть печать. Повторите попытку.";
+    }
+  };
+  modal.scrollTop = 0;
+  if (!modal.open) modal.showModal();
+  paint();
+  modal.querySelector("[data-document-print]").focus({ preventScroll: true });
 }

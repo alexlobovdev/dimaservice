@@ -199,23 +199,24 @@ export function editOrder(visit) {
   };
   show(`<span class="eyebrow">ЗАПИСЬ №${visit.id}</span><h2>Заказ-наряд</h2>
     <p>${esc(visit.name)} · ${esc(visit.car)} · ${esc(carKey(visit))}</p>
+    <div class="order-navigation" aria-label="Разделы заказ-наряда">${[["acceptance", "Приёмка", "clipboard-check"], ["inspection", "Осмотр", "scan-line"], ["work", "Работы и запчасти", "wrench"], ["advice", "Рекомендации", "notebook-pen"]].map(([id, title, glyph]) => `<button type="button" data-order-jump="${id}">${icon(glyph)}${title}</button>`).join("")}</div>
     <form id="order"><button hidden value="save" type="submit"></button>
     <div class="fields">${field("Должность и ФИО мастера", "technician", o.technician, "required")}${field("Дата приёмки", "date", o.date, 'required type="date"')}
     ${field("Пробег, км", "mileage", o.mileage, 'type="number" min="0" max="9999999"')}${field("Срок выполнения", "deadline", o.deadline, 'type="date"')}</div>
-    <details><summary>Заказчик и приёмка</summary>
+    <details data-order-section="acceptance"><summary>Заказчик и приёмка</summary>
     ${field("ФИО заказчика", "customer", o.customer || visit.name)}${field("Адрес заказчика", "address", o.address)}
     ${field("Номера основных агрегатов", "aggregates", o.aggregates)}${field("Уровень топлива", "fuel", o.fuel)}
     ${note(o, "request", "Причина обращения")}${note(o, "equipment", "Ключи, документы и комплектация", 800)}
     ${note(o, "condition", "Видимые повреждения и дефекты", 1500)}
     ${note(o, "customerParts", "Запчасти клиента · название, описание, количество, цена, сведения о соответствии", 1500)}
     </details>
-    <details><summary>Осмотр и дефектовка</summary>${inspection(o)}</details>
-    <details open><summary>Работы и запчасти</summary>
+    <details data-order-section="inspection"><summary>Осмотр и дефектовка</summary>${inspection(o)}</details>
+    <details data-order-section="work" open><summary>Работы и запчасти</summary>
     <small>Дополнительные позиции входят в итог после согласования. Детали клиента указывайте в приёмке.</small>
     <datalist id="service-titles"></datalist><order-lines></order-lines>
     ${note(o, "approval", "Согласование дополнительных работ · с кем, когда и как, номер подписанного приложения", 800)}
     </details>
-    <details><summary>Рекомендации клиенту</summary>
+    <details data-order-section="advice"><summary>Рекомендации клиенту</summary>
     <small>Для публикации сформируйте акт выполненных работ или сохраните его здесь. Рекомендация появится после завершения визита.</small>
     ${note(o, "recommendations", "Что нужно сделать и почему", 1500)}
     <div class="fields">${select("priority", "Срочность", ["Планово", "В ближайшее время", "Срочно"], o.priority)}
@@ -233,9 +234,15 @@ export function editOrder(visit) {
       )
         .map(([k, v]) => `<option value="${k}">${v}</option>`)
         .join("")}</select>
-      <button value="print">${icon("printer")} Печать</button>
+      <button value="print">${icon("file-text")} Открыть документ</button>
     </div></form>`);
-  modal.className = "wide";
+  modal.className = "wide order-dialog";
+  modal.querySelectorAll("[data-order-jump]").forEach(button => button.onclick = () => {
+    const section = modal.querySelector(`[data-order-section="${button.dataset.orderJump}"]`);
+    section.open = true;
+    section.scrollIntoView({ block: "start" });
+    section.querySelector("summary").focus();
+  });
   const form = $("#order"),
     lines = form.querySelector("order-lines"),
     out = form.querySelector("output");

@@ -1245,7 +1245,7 @@ aside {
   color: var(--blue);
   background: var(--soft);
 }
-[aria-current] span,
+.booking-steps [aria-current="step"] span,
 .success-mark {
   color: white;
 }

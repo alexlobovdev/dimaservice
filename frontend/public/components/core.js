@@ -8,8 +8,9 @@ const $ = (s) => document.querySelector(s),
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll('"', "&quot;");
-const master = location.pathname === "/master",
-  staff = master || location.pathname === "/admin";
+export const route = location.pathname.replace(/\/+$/, "") || "/";
+const master = route === "/master",
+  staff = master || route === "/admin";
 export let key = staff ? "" : sessionStorage.getItem("client") || "";
 export function setStaffKey(value) {
   key = value;

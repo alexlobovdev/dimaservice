@@ -13,16 +13,10 @@ const server = createServer(async (req, res) => {
       "/icons.js",
       "/car.jpg",
     ].includes(path) ||
-    /^\/components\/[a-z-]+\.(js|css)$/.test(path)
+    /^\/components\/[a-z-]+\.(js|css)$/.test(path) ||
+    /^\/assets\/[a-z0-9-]+\.(svg|woff2|webp)$/.test(path)
   ) {
-    res.setHeader(
-      "Content-Type",
-      path.endsWith(".js")
-        ? "text/javascript"
-        : path.endsWith(".css")
-          ? "text/css"
-          : "image/jpeg",
-    );
+    res.setHeader("Content-Type", { js: "text/javascript", css: "text/css", svg: "image/svg+xml", woff2: "font/woff2", webp: "image/webp", jpg: "image/jpeg" }[path.split('.').at(-1)]);
     res.end(await readFile(new URL("./public" + path, import.meta.url)));
   } else {
     const shell = await readFile(
@@ -49,6 +43,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 1000 },
   });
+  await page.clock.setFixedTime(new Date('2026-12-29T06:00:00Z'));
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let slots = [
@@ -198,7 +193,8 @@ try {
     lines: [{ group: "Работа", title: "Осмотр", qty: 1, price: 1500 }],
     checks: [],
   };
-  let savedVehicleReport = null, providerEnabled = true;
+  let savedVehicleReport = null, providerEnabled = true, canOrderReport = true;
+  const reportCalls = [];
   await page.route("**/api/**", async (route) => {
     const request = route.request(),
       url = new URL(request.url()).pathname;
@@ -219,11 +215,13 @@ try {
       });
     if (url === "/api/workshop/report") {
       const params = request.postDataJSON();
+      reportCalls.push(params);
+      if (params.mode === "read") return respond({ ...savedVehicleReport, id: params.report });
       if (params.mode === "quote")
         return respond({
           ticket: "approved",
           limit: 75.5,
-          fits: true,
+          fits: canOrderReport,
           count: 36,
           plan: [{ name: "Расшифровка VIN", run: "now" }],
         });
@@ -239,7 +237,8 @@ try {
           },
           completeData: true,
           sections: { decode: { status: "done", rows: [] } },
-          archive: [{ id: 3, created_at: "2026-12-29" }],
+          cost: 75.5,
+          archive: [{ id: 3, created_at: "2026-12-29 10:00:00" }, { id: 1, created_at: "2025-10-01 12:00:00" }],
         });
       if (params.mode === "details")
         return respond({
@@ -323,23 +322,110 @@ try {
   await page.fill('[name="email"]', "master@example.com");
   await page.fill('[name="password"]', "master-pass");
   await page.click('.panel button[type="submit"]');
+  await page.waitForSelector('.staff-shell');
+  if (process.env.UI_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.UI_SCREENSHOTS + '/dimaservice-workspace.png', fullPage: true });
+  }
+  assert(await page.locator('.staff-navigation b').first().evaluate(el => getComputedStyle(el).color === getComputedStyle(el.closest('button')).color));
+  assert.equal(await page.locator('header .logo').getAttribute('href'), '/master');
+  assert.equal(await page.locator('header .account').getAttribute('href'), '/master');
+  await page.fill('#visit-query', 'неизвестный автомобиль');
+  assert(await page.locator('[data-reset]').isVisible());
+  await page.click('[data-reset]');
+  assert.equal(await page.locator('.staff-visit').count(), 1);
+  await page.click('[data-quick-filter="Новая"]');
+  assert.equal(await page.locator('.staff-visit').count(), 0);
+  await page.click('[data-reset]');
+  await page.click('[data-staff-tab="3"]');
+  await page.click('[data-calendar-day="2026-12-29"]');
+  assert.equal(await page.locator('.staff-agenda [data-car]').count(), 1);
+  if (process.env.UI_SCREENSHOTS) await page.screenshot({ path: process.env.UI_SCREENSHOTS + '/dimaservice-calendar.png', fullPage: true });
+  await page.click('[data-month-shift="1"]');
+  await page.click('[data-calendar-day="2027-01-02"]');
+  assert.equal(await page.locator('.staff-agenda [data-car]').count(), 0);
+  await page.click('[data-calendar-book]');
+  await page.click('.choices [data-book="1"]');
+  assert.equal(await page.locator('[data-date="2027-01-02"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(new URL(page.url()).pathname, '/master');
+  await page.locator('[data-slot]').first().click();
+  await page.click('#continue');
+  assert.equal(await page.locator('[name="name"]').getAttribute('autocomplete'), 'off');
+  await page.fill('[name="name"]', 'Клиент по телефону');
+  await page.fill('[name="phone"]', '+7 900 000-00-01');
+  await page.fill('[name="car"]', 'Lada Vesta');
+  await page.fill('[name="identifier"]', 'А123ВС72');
+  await page.click('#send-booking');
+  await page.getByRole('heading', { name: 'Запись создана' }).waitFor();
+  assert.equal(payload.slot, '2027-01-02 11:00');
+  assert.equal(payload.name, 'Клиент по телефону');
+  assert.equal(payload.id, 1);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('master')), 'test-staff');
+  await page.click('#done');
+  await page.waitForSelector('.staff-shell');
+  await page.click('[data-staff-tab="2"]');
+  await page.fill('[aria-label="Поиск клиентов"]', 'нет клиента');
+  assert.equal(await page.locator('.staff-client').count(), 0);
+  await page.fill('[aria-label="Поиск клиентов"]', 'Анна');
+  assert.equal(await page.locator('.staff-client').count(), 1);
+  await page.click('[data-staff-tab="1"]');
+  assert.equal(await page.locator('[data-key]').count(), 1);
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const tab of [0, 1, 2, 3]) {
+      await page.click(`[data-staff-tab="${tab}"]`);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Staff overflow ${tab} at ${width}`);
+      assert(await page.locator('.staff-visit-time strong').evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1)), `Visit time wraps at ${width}`);
+    }
+  }
+  await page.click('[data-staff-tab="0"]');
   await page.click("[data-car]");
-  await page.waitForSelector('[name="vin"]');
+  await page.waitForSelector('[name="vin"]', { state: 'attached' });
+  assert.equal(await page.locator('.auto-nav [data-pane="report"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('form.vehicle:visible').count(), 0);
   assert.equal(await page.inputValue('[name="plate"]'), visit.identifier);
-  await page.click("[data-report]");
-  await page.getByRole("button", { name: "Заказать отчёт до 75,5 ₽" }).click();
+  assert.equal(reportCalls.length, 0);
+  await page.getByRole('button', { name: 'Заказать отчёт', exact: true }).click();
+  await page.getByRole('button', { name: 'Подтвердить', exact: true }).waitFor();
+  assert(!/[₽]|цен[ауые]|стоимост/i.test(await page.locator('.external').innerText()));
+  assert.equal(await page.locator('[data-scope]').count(), 0);
+  assert.equal(reportCalls.filter(c => c.mode === 'order').length, 0);
+  for (const width of [320, 390, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert(await page.locator('dialog').evaluate(el => el.scrollWidth <= el.clientWidth), `Report confirmation overflow at ${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.click('[data-cancel-report]');
+  canOrderReport = false;
+  await page.getByRole('button', { name: 'Заказать отчёт', exact: true }).click();
+  await page.getByText('Заказать отчёт сейчас нельзя', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Подтвердить', exact: true }).count(), 0);
+  assert.equal(reportCalls.filter(c => c.mode === 'order').length, 0);
+  await page.click('[data-cancel-report]');
+  canOrderReport = true;
+  await page.getByRole('button', { name: 'Заказать отчёт', exact: true }).click();
+  await page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+  await page.waitForSelector('[data-copy]');
+  assert.equal(reportCalls.filter(c => c.mode === 'order').length, 1);
+  assert.equal(reportCalls.filter(c => c.mode === 'quote').at(-1).scope, 'all');
   await page.click("[data-copy]");
   assert.equal(await page.inputValue("[name=gearbox]"), "6AT");
   assert.equal(await page.inputValue("[name=model]"), visit.car);
   assert.equal(await page.locator('.auto-nav [data-pane="report"] span').textContent(), "36");
   assert(await page.locator('[data-panel="edit"]').isVisible());
   await page.click('.auto-nav [data-pane="overview"]');
+  assert.equal(await page.locator('[data-archive] option').count(), 2);
+  await page.selectOption('[data-archive]', '1');
+  await page.waitForFunction(() => document.querySelector('[data-archive]').value === '1' && !document.querySelector('[data-copy]').disabled);
+  assert(!/[₽]|цен[ауые]|стоимост/i.test(await page.locator('.external').innerText()));
+  assert.equal(reportCalls.filter(c => c.mode === 'order').length, 1);
+  assert.equal(reportCalls.filter(c => c.mode === 'read').at(-1).report, 1);
   await page.click("[data-details]");
   await page.fill("[data-filter]", "коробка");
   assert.equal(await page.locator(".report-list>details:visible").count(), 1);
   assert(await page.locator('.report-body').getByText("6AT", { exact: true }).first().isVisible());
   assert.equal(await page.locator(".report-data img").count(), 0);
   await page.locator(".report-meta > summary").click();
+  await page.waitForFunction(() => document.querySelector('.report-meta pre').textContent.includes('Новый источник'));
   assert(
     (await page.locator(".report-data pre").textContent()).includes(
       "Новый источник",
@@ -352,7 +438,7 @@ try {
   await page.fill('[data-filter]', '');
   await page.click('[data-group="legal"]');
   assert.equal(await page.locator('.report-block').count(), 2);
-  assert.equal(await page.locator('.report-block').last().locator('.report-state').textContent(), 'Ошибка');
+  assert.equal(await page.locator('.report-block').last().locator('.report-state').textContent(), 'Не удалось проверить');
   await page.click('[data-group="ownership"]');
   assert.equal(await page.locator('.report-body .auto-event').first().locator('small').textContent(), 'Юридическое лицо');
   await page.click('[data-group="damages"]');
@@ -421,10 +507,21 @@ try {
     text.includes("Акт выполненных работ") &&
       !text.includes("Несогласованная работа"),
   );
+  assert(await page.locator('[data-document-print]').isVisible());
+  await page.click('[data-document-print]');
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.waitForSelector('[data-document-back]');
+  await page.click('[data-document-back]');
   await page.waitForSelector("#order");
+  assert.equal(await page.locator('#lines [name="title"]').last().inputValue(), 'Несогласованная работа');
+  await page.goto(root + '/client/');
+  await page.waitForSelector('service-history');
+  assert(await page.locator('service-history').isVisible(), 'Trailing-slash client route must not mount the landing page');
+  await page.goto(root + '/master/');
+  await page.waitForSelector('.staff-shell');
+  assert(await page.locator('.staff-shell').isVisible(), 'Trailing-slash master route must keep the master session');
   console.log(
-    "Client history, follow-up booking, staff lookup, order layout and printing passed.",
+    "Client history, follow-up booking, staff calendar, navigation, lookup, order layout and printing passed.",
   );
   assert.deepEqual(errors, []);
   console.log(
