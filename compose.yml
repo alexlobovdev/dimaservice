@@ -58,11 +58,22 @@ services:
       - traefik.http.routers.dimaservice.entrypoints=websecure
       - traefik.http.routers.dimaservice.tls=true
       - traefik.http.routers.dimaservice.tls.certresolver=letsencrypt
+      - traefik.http.routers.dimaservice-www.rule=Host(`www.dimaservice.ru`)
+      - traefik.http.routers.dimaservice-www.entrypoints=websecure
+      - traefik.http.routers.dimaservice-www.tls.certresolver=letsencrypt
+      - traefik.http.routers.dimaservice-www.middlewares=dimaservice-canonical
+      - traefik.http.routers.dimaservice-www-http.rule=Host(`www.dimaservice.ru`)
+      - traefik.http.routers.dimaservice-www-http.entrypoints=web
+      - traefik.http.routers.dimaservice-www-http.middlewares=dimaservice-canonical
+      - traefik.http.middlewares.dimaservice-canonical.redirectregex.regex=^https?://www[.]dimaservice[.]ru/(.*)
+      - traefik.http.middlewares.dimaservice-canonical.redirectregex.replacement=https://dimaservice.ru/$${1}
+      - traefik.http.middlewares.dimaservice-canonical.redirectregex.permanent=true
       - traefik.http.routers.dimaservice-http.rule=Host(`dimaservice.ru`)
       - traefik.http.routers.dimaservice-http.entrypoints=web
       - traefik.http.routers.dimaservice-http.middlewares=${HTTP_MIDDLEWARE:-dimaservice-preview}
       - traefik.http.middlewares.dimaservice-preview.headers.customresponseheaders.X-Robots-Tag=noindex
       - traefik.http.middlewares.dimaservice-https.redirectscheme.scheme=https
+      - traefik.http.middlewares.dimaservice-https.redirectscheme.permanent=true
 networks:
   crm:
     external: true

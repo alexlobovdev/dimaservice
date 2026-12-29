@@ -10,5 +10,5 @@ status=$(curl -fsS --max-time 20 "https://api.github.com/repos/alexlobovdev/dima
 git checkout --detach "$sha"
 docker compose build backend frontend renderer
 docker compose up -d --no-build --wait --wait-timeout 90
-curl -kfSs --retry 8 --retry-all-errors --retry-delay 2 --resolve dimaservice.ru:443:127.0.0.1 https://dimaservice.ru/sitemap.xml | grep -q "<urlset"
+curl -fSs --retry 8 --retry-all-errors --retry-delay 2 --resolve dimaservice.ru:443:127.0.0.1 https://dimaservice.ru/sitemap.xml | grep -q "<urlset"
 echo "$sha" > .deployed-sha
