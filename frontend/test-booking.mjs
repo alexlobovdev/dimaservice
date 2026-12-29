@@ -8,6 +8,7 @@ const server = createServer(async (req, res) => {
   if (
     [
       "/app.js",
+      "/workshop.js",
       "/http-guard.js",
       "/style.css",
       "/icons.js",

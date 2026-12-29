@@ -1,25 +1,25 @@
 <!doctype html>
 <html lang="ru">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>DimaService — автосервис</title>
-  <link rel="stylesheet" href="/style.css" />
-  <header>
-    <div>
-      <a class="logo" href="/"><i></i>DIMA<span>SERVICE</span></a>
-      <nav>
-        <a href="/#services">Услуги</a><a href="/#diagnosis">Диагностика</a
-        ><a href="/master">Мастерам</a>
-      </nav>
-      <a class="account" href="/client"
-        ><i data-lucide="user-round"></i>Кабинет</a
-      ><button id="start"><i data-lucide="calendar-days"></i>Записаться</button>
-    </div>
-  </header>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DimaService — автосервис</title>
+  <link rel="icon" href="/assets/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div>
+    <a class="logo" href="/" aria-label="DimaService"><img src="/assets/mark.svg" width="42" height="34" alt="">DIMA<span>SERVICE</span></a>
+    <a href="/#contacts" class="address"><i data-lucide="map-pin"></i><span>Паровозная, 8, стр. 1<small>Ежедневно 10:00–22:00</small></span></a>
+    <nav><a href="/#services">Услуги и цены</a><a href="/#about">О сервисе</a><a href="/#contacts">Контакты</a></nav>
+    <a class="account" href="/client" aria-label="Кабинет"><i data-lucide="user-round"></i><span>Кабинет</span></a>
+    <button id="start">Записаться</button>
+  </div></header>
   <main>Загрузка…</main>
   <dialog></dialog>
   <script src="/icons.js"></script>
   <script src="/http-guard.js"></script>
+  <script src="/workshop.js"></script>
   <script src="/app.js"></script>
+</body>
 </html>

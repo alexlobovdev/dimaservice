@@ -60,3 +60,67 @@ for (const path of [long.group, long.url]) {
   assert(detail.includes(long.title) && detail.includes("canonical"));
 }
 assert.equal((await fetch(root + "/missing")).status, 404);
+
+assert(html.includes("Паровозная, 8, стр. 1") && html.includes("map-widget"));
+assert(services.find((s) => s.id === 58).price.includes("за шип"));
+const upgrade = await call(
+  "client/register",
+  { ...user, email: "guest" + user.email },
+  guest.token,
+);
+await call("client/history", {}, guest.token, 401);
+assert.equal(
+  (await call("client/history", {}, upgrade.token)).visits[0].id,
+  guest.id,
+);
+await call("client/register", user, "", 409);
+await call("workshop/lookup", { identifier: "А123ВС72" }, token, 401);
+if (process.env.MASTER_KEY) {
+  const shop = (path, body, status = 200) =>
+    call("workshop/" + path, body, process.env.MASTER_KEY, status, "master");
+  await shop("lookup", { identifier: "broken" }, 422);
+  const vehicle = {
+    visit: guest.id,
+    vin: "5uxwx7c5xba000000",
+    plate: "a 123 Bc-72",
+    model: "BMW X3",
+    year: 2011,
+    memo: "Только для мастера",
+    version: 0,
+  };
+  const { id: vehicle_id } = await shop("vehicle", vehicle);
+  const lookup = await shop("lookup", { identifier: "А123ВС72" });
+  assert.equal(lookup.vehicle.vin, vehicle.vin.toUpperCase());
+  assert.equal(lookup.history[0].id, guest.id);
+  await shop("vehicle", vehicle, 409);
+  await shop("vehicle", { ...vehicle, vehicle_id, version: 1, mileage: 54000 });
+  await shop(
+    "vehicle",
+    { ...vehicle, vehicle_id, version: 1, mileage: 42000 },
+    409,
+  );
+  const order = {
+    visit: guest.id,
+    revision: 0,
+    company: "Сервис",
+    technician: "Иван",
+    date: slots[0].slice(0, 10),
+    lines: [{ title: "Работа", qty: 2, price: "12.40" }],
+  };
+  await shop(
+    "order",
+    { ...order, lines: [{ title: "Тест", qty: 1, price: -1 }] },
+    422,
+  );
+  const saved = await shop("order", order);
+  assert.equal(saved.order.vehicle.plate, "А123ВС72");
+  assert.equal(saved.order.vehicle.memo, undefined);
+  await shop("order", order, 409);
+  const byVin = await shop("lookup", { identifier: vehicle.vin });
+  assert.equal(JSON.parse(byVin.history[0].work_order).lines[0].price, "12.40");
+  const clientData = await call("client/history", {}, upgrade.token);
+  assert.equal(clientData.visits[0].work_order, undefined);
+}
+console.log(
+  "API, catalog, guest upgrade, permissions and workshop tests passed.",
+);

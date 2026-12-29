@@ -14,7 +14,7 @@ let key = staff ? "" : sessionStorage.getItem("client") || "",
   data,
   tab = 0,
   bookingRequest = 0;
-async function api(url, b) {
+async function api(url, b, token = key) {
   const r = await fetch(
     "/api/" + url,
     b
@@ -23,22 +23,35 @@ async function api(url, b) {
           headers: {
             "X-Role": master ? "master" : "admin",
             "Content-Type": "application/json",
-            Authorization: "Bearer " + key,
+            Authorization: "Bearer " + token,
           },
           body: JSON.stringify(b),
         }
       : {},
-  );
-  if (!r.ok)
-    throw Error(
-      r.status === 409
-        ? "Время уже занято. Выберите другое."
-        : r.status === 401
-          ? "Неверный ключ"
-          : r.status === 429
-            ? "Слишком много заявок"
-            : "Проверьте поля, номер телефона и доступность времени",
+  ).catch(() => {
+    throw Error("Нет связи с сервером. Попробуйте ещё раз.");
+  });
+  if (!r.ok) {
+    const messages = {
+      401: staff
+        ? "Проверьте ключ доступа."
+        : "Сеанс завершён. Войдите в кабинет снова.",
+      404: "Данные не найдены. Заполните поля вручную.",
+      409: url.startsWith("workshop/")
+        ? "Данные уже изменились или номер и VIN принадлежат разным карточкам. Откройте карточку заново."
+        : "Время уже занято. Выберите другое.",
+      422:
+        url === "book"
+          ? "Проверьте телефон и автомобиль. Номер указывайте с регионом, VIN — 17 символов."
+          : "Проверьте заполнение полей.",
+      429: "Слишком много запросов. Попробуйте позже.",
+      503: "Источник данных недоступен. Заполните поля вручную.",
+    };
+    throw Object.assign(
+      Error(messages[r.status] || "Ошибка сервера. Попробуйте ещё раз."),
+      { status: r.status },
     );
+  }
   return r.json();
 }
 function show(html) {
@@ -56,29 +69,56 @@ function show(html) {
   if (!modal.open) modal.showModal();
   paint();
 }
+function matches(service, query) {
+  const normalize = (value) => value.toLowerCase().replaceAll("ё", "е");
+  const source = normalize([service.title, service.category].join(" "));
+  const synonyms = {
+    ходов: "подвеск",
+    диагностик: "проверка",
+    охлажден: "печка",
+    масла: "масло",
+    автоэлектр: "электрика",
+    ошипов: "шипы",
+    грм: "газораспределение",
+    кпп: "коробка",
+  };
+  const extras = Object.entries(synonyms)
+    .filter(([root]) => source.includes(root))
+    .map(([, word]) => word);
+  const text = [source, ...extras].join(" ");
+  return normalize(query.trim())
+    .split(/\s+/)
+    .every((w) => {
+      const stem = w.length > 3 ? w.replace(/[аеиоуыэюяьй]+$/, "") : w;
+      return w === "то" ? /(^| )то( |$)/.test(source) : text.includes(stem);
+    });
+}
 function home() {
   paint();
   if (!$(".grid")) return;
+  if ($("#hero-start")) $("#hero-start").onclick = () => $("#start").click();
   const initial = $(".grid").innerHTML;
   const search = $(".search input");
   let list;
   const normalize = (s) => s.toLowerCase().replaceAll("ё", "е");
   search.oninput = async () => {
     list ??= api("catalog?list=1");
-    const result = await list;
+    let result;
+    try {
+      result = await list;
+    } catch {
+      list = null;
+      $(".grid").innerHTML = initial;
+      search.setCustomValidity("Поиск недоступен. Выберите раздел ниже.");
+      search.reportValidity();
+      return;
+    }
+    search.setCustomValidity("");
     const q = normalize(search.value.trim());
     $(".grid").innerHTML = q
       ? '<div class="results">' +
         (result.services
-          .filter((s) =>
-            q
-              .split(/\s+/)
-              .every((w) =>
-                normalize([s.title, s.category, s.details].join(" ")).includes(
-                  w,
-                ),
-              ),
-          )
+          .filter((s) => matches(s, q))
           .map(
             (s) =>
               '<a class="line" href="' +
@@ -100,6 +140,7 @@ function home() {
   };
   if (location.hash === "#diagnosis") book(0);
 }
+let bookingServices = [];
 function choose() {
   show(
     '<span class="eyebrow">ЗАПИСЬ В СЕРВИС</span><h2>С чего начнём?</h2><p class="muted">Выберите услугу — покажем свободное время с учётом длительности работ.</p><button class="diagnosis-choice" data-book="0">' +
@@ -107,13 +148,19 @@ function choose() {
       "<span>Не знаю, что с машиной<small>Начать с диагностики</small></span>" +
       icon("arrow-right") +
       '</button><label class="service-search">Поиск услуги<input id="service-filter" type="search" placeholder="Например, масло или тормоза"></label><div class="choices">' +
-      data.services
+      bookingServices
         .map(
           (s) =>
             '<button data-book="' +
             s.id +
             '">' +
+            "<span>" +
             esc(s.title) +
+            "<small>" +
+            esc(s.price || "По запросу") +
+            " · " +
+            s.minutes +
+            " мин.</small></span>" +
             icon("chevron-right") +
             "</button>",
         )
@@ -121,29 +168,22 @@ function choose() {
       '</div><p id="no-services" class="muted" hidden>Ничего не найдено. Попробуйте другое название или выберите диагностику.</p>',
   );
   $("#service-filter").oninput = (e) => {
-    const words = e.target.value
-      .toLowerCase()
-      .replaceAll("ё", "е")
-      .trim()
-      .split(/\s+/)
-      .map((w) => (w.length > 3 ? w.replace(/[аеиоуыэюяьй]+$/, "") : w));
     const buttons = [...modal.querySelectorAll(".choices button")];
-    buttons.forEach((b) => {
-      const title = b.textContent.toLowerCase().replaceAll("ё", "е");
-      b.hidden = !words.every((w) => title.includes(w));
-    });
+    buttons.forEach(
+      (b, i) => (b.hidden = !matches(bookingServices[i], e.target.value)),
+    );
     $("#no-services").hidden = buttons.some((b) => !b.hidden);
   };
 }
 $("#start").onclick = async () => {
-  if (staff) location.href = "/#services";
+  if (staff && !data) location.href = "/#services";
   else {
     const request = ++bookingRequest;
     show('<p role="status">Загружаем услуги…</p>');
     try {
       const catalog = await api("catalog");
       if (request !== bookingRequest || !modal.open) return;
-      data = catalog;
+      bookingServices = catalog.services;
       choose();
     } catch {
       if (request !== bookingRequest || !modal.open) return;
@@ -205,12 +245,23 @@ ${s?.details ? `<p class="muted service-note">${esc(s.details)}</p>` : ""}
 <ol class="booking-steps"><li aria-current="step"><span>1</span> Дата и время</li><li><span>2</span> Ваши данные</li></ol>
 <form id="booking-form"><div id="schedule-step"><div class="schedule-layout"><div class="calendar-panel"><div class="calendar-nav"><button type="button" id="prev-month" aria-label="Предыдущий месяц">${icon("chevron-left")}</button><h3 id="calendar-month" aria-live="polite"></h3><button type="button" id="next-month" aria-label="Следующий месяц">${icon("chevron-right")}</button></div><div class="weekdays" aria-hidden="true">${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((d) => `<span>${d}</span>`).join("")}</div><div id="calendar-days" class="calendar-days" role="group" aria-label="Выберите день"></div><small class="calendar-legend"><span></span> Доступно для записи</small></div><div class="time-panel"><h3 id="time-heading"></h3><small>Время Тюмени · UTC+5</small><div id="time-slots" class="time-slots" role="group" aria-labelledby="time-heading"></div></div></div><p id="schedule-empty" class="empty-state" hidden>На ближайшие 30 дней свободного времени нет. Попробуйте выбрать другую услугу или загляните позже.</p><p id="schedule-error" role="alert"></p><div class="booking-footer"><small id="selection-summary" aria-live="polite">Выберите удобное время</small><button type="button" id="continue" disabled>Продолжить ${icon("arrow-right")}</button></div></div>
 <div id="contact-step" hidden><div class="booking-summary"><div>${icon("calendar-days")}<strong id="visit-summary"></strong></div><button type="button" id="change-time">Изменить</button></div><div class="row">${field("Ваше имя", "name", "", 'required autocomplete="given-name" placeholder="Как к вам обращаться"')}${field("Телефон", "phone", "", 'required type="tel" autocomplete="tel" placeholder="+7 999 123-45-67"')}</div>
-${field("Автомобиль", "car", "", 'required placeholder="Например, Kia Rio, 2018"')}
+<div class="row">${field("Автомобиль", "car", "", 'required placeholder="Kia Rio, 2018"')}${field("Госномер или VIN · необязательно", "identifier", "", 'placeholder="А123ВС72"')}</div>
 <label>${id ? "Комментарий · необязательно" : "Что беспокоит? · необязательно"}<textarea name="note" rows="2" maxlength="500" placeholder="Опишите проблему или пожелания"></textarea></label><p class="booking-hint">${icon("info")} Это заявка на запись. Мастер свяжется с вами по телефону, чтобы подтвердить время и уточнить стоимость.</p><output role="alert"></output><div class="booking-footer"><button type="button" class="secondary" id="back">Назад</button><button type="submit" id="send-booking">Отправить заявку ${icon("arrow-right")}</button></div></div></form>`);
   modal.className = "booking-dialog";
   const f = $("#booking-form");
   f.elements.name.maxLength = f.elements.car.maxLength = 100;
   f.elements.phone.maxLength = 25;
+  f.elements.identifier.maxLength = 30;
+  if (!staff && key)
+    api("client/history", {})
+      .then(({ visits }) => {
+        if (visits?.length)
+          for (const k of ["name", "phone", "car"]) {
+            if (!f.elements[k].value) f.elements[k].value = visits[0][k];
+          }
+      })
+      .catch(() => {});
+
   f.elements.phone.oninput = () => {
     const digits = f.elements.phone.value.replace(/\D/g, "");
     f.elements.phone.setCustomValidity(
@@ -324,22 +375,26 @@ ${field("Автомобиль", "car", "", 'required placeholder="Наприме
     submit.textContent = "Отправляем…";
     f.querySelector("output").textContent = "";
     try {
-      const r = await api("book", {
-        id,
-        ...Object.fromEntries(new FormData(f)),
-        slot: selectedSlot,
-      });
-      if (r.token) {
+      const r = await api(
+        "book",
+        {
+          id,
+          ...Object.fromEntries(new FormData(f)),
+          slot: selectedSlot,
+        },
+        staff ? "" : key,
+      );
+      if (r.token && !staff) {
         key = r.token;
         sessionStorage.setItem("client", key);
       }
       if (request !== bookingRequest || !modal.open) return;
       show(
-        `<div class="success-mark">${icon("check")}</div><span class="eyebrow">ЗАЯВКА №${r.id}</span><h2>Вы на шаг ближе к исправному авто</h2><p>Мастер свяжется с вами для подтверждения записи.</p><div class="success-summary"><b>${esc(title)}</b><p>${readableDate(selectedDate)}, ${selectedSlot.slice(11)} · Тюмень</p><small>${esc(f.elements.car.value)}</small></div>` +
-          (r.token
+        `<div class="success-mark">${icon("check")}</div><span class="eyebrow">ЗАЯВКА №${r.id}</span><h2>Заявка отправлена</h2><p>Мастер свяжется с вами для подтверждения записи.</p><div class="success-summary"><b>${esc(title)}</b><p>${readableDate(selectedDate)}, ${selectedSlot.slice(11)} · Тюмень, Паровозная, 8, стр. 1</p><small>${esc(f.elements.car.value)}</small></div>` +
+          (r.token && !staff
             ? "<p>Сохраните код для входа в кабинет и просмотра записи:</p><code>" +
               esc(key) +
-              "</code>"
+              '</code><p><a class="text-link" href="/client">Сохранить запись в кабинете →</a></p>'
             : "") +
           (r.links.length ? "<p>Получайте уведомления о записи:</p>" : "") +
           r.links
@@ -352,7 +407,8 @@ ${field("Автомобиль", "car", "", 'required placeholder="Наприме
       );
       $("#done").onclick = () => {
         modal.close();
-        if (location.pathname === "/client") client();
+        if (staff) update("manage", {});
+        else if (location.pathname === "/client") client();
       };
     } catch (err) {
       if (request !== bookingRequest || !modal.open) return;
@@ -384,6 +440,10 @@ ${field("Автомобиль", "car", "", 'required placeholder="Наприме
 }
 function login() {
   key = "";
+  data = null;
+  tab = 0;
+  $("#start").textContent = "Услуги";
+  modal.replaceChildren();
   main.innerHTML =
     '<form class="panel"><h2>' +
     (master ? "Кабинет мастера" : "Администратор") +
@@ -396,6 +456,7 @@ function login() {
     key = e.target.password.value;
     try {
       data = await api("manage", {});
+      $("#start").textContent = "Новая запись";
       admin();
     } catch (err) {
       $("output").textContent = err.message;
@@ -419,7 +480,10 @@ function admin() {
     '<div class="heading"><h2>' +
     (master ? "Записи мастера" : "Управление") +
     '</h2><button id="exit">Выйти</button></div><div class="tabs">' +
-    (master ? ["Обновить"] : ["Записи", "Услуги", "Клиенты"])
+    (master
+      ? ["Записи", "Автомобили", "Клиенты"]
+      : ["Записи", "Автомобили", "Клиенты", "Услуги"]
+    )
       .map(
         (t, i) =>
           '<button class="' + (i === tab ? "" : "off") + '">' + t + "</button>",
@@ -444,15 +508,9 @@ function admin() {
   );
   const items = $("#items");
   if (tab === 0) {
-    items.innerHTML =
-      visits
-        .map(
-          (v) =>
-            `<article><div><b>№${v.id} · ${v.slot} Тюмень · ${esc(v.service)} · ${v.minutes} мин.</b><p>${esc(v.name)} · <a href="tel:${v.phone}">${v.phone}</a> · ${esc(v.car)}</p>${esc(v.note)}</div><select data-id="${v.id}">${["Новая", "Подтверждена", "Выполнена", "Отменена"].map((x) => "<option " + (v.status === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></article>`,
-        )
-        .join("") || "Записей пока нет";
-    items.onchange = (e) =>
-      update("status", { id: +e.target.dataset.id, status: e.target.value });
+    visitList(items, visits);
+  } else if (tab === 1) {
+    vehicleSearch(items);
   } else if (tab === 2)
     items.innerHTML =
       clients
@@ -535,99 +593,138 @@ function admin() {
 if (staff) login();
 else if (location.pathname === "/client") client();
 else home();
-async function client(mode = "login") {
-  if (key) {
-    try {
-      const profile = await api("client/history", {});
-      main.innerHTML =
-        '<div class="heading"><h2>Мои записи</h2><button id="exit">Выйти</button></div><p>' +
-        esc(profile.email || "Гостевой кабинет") +
-        "</p>" +
-        (profile.email
-          ? ""
-          : "<details><summary>Код для повторного входа</summary><code>" +
-            esc(key) +
-            "</code></details>") +
-        (profile.visits
+function setSession(token = "") {
+  key = token;
+  if (token) sessionStorage.setItem("client", token);
+  else sessionStorage.removeItem("client");
+}
+function passwordToggle() {
+  const eye = $("#eye"),
+    input = $('input[name="password"]');
+  eye.onclick = () => {
+    input.type = input.type === "password" ? "text" : "password";
+    eye.setAttribute(
+      "aria-label",
+      input.type === "password" ? "Показать пароль" : "Скрыть пароль",
+    );
+    eye.innerHTML = icon(input.type === "password" ? "eye" : "eye-off");
+    paint();
+  };
+}
+async function client() {
+  if (!key) return auth();
+  try {
+    const profile = await api("client/history", {});
+    main.innerHTML = `<div class="heading"><h2>Мои записи</h2><button class="secondary" id="exit">Выйти</button></div>
+      ${
+        profile.email
+          ? `<p>${esc(profile.email)}</p>`
+          : `<article class="guest"><div><b>Гостевой кабинет</b><p>Создайте аккаунт, чтобы входить по почте. Все визиты сохранятся.</p>
+      <details><summary>Код для повторного входа</summary><code>${esc(key)}</code></details></div><button id="upgrade">Создать аккаунт</button></article>`
+      }
+      ${
+        profile.visits
           .map(
-            (v) =>
-              "<article><div><small>№" +
-              v.id +
-              " · " +
-              v.slot +
-              " Тюмень</small><h3>" +
-              esc(v.service) +
-              "</h3>" +
-              esc(v.car) +
-              " · " +
-              v.minutes +
-              " мин.</div><b>" +
-              v.status +
-              "</b></article>",
+            (
+              v,
+            ) => `<article><div><small>№${v.id} · ${esc(v.slot)} · Тюмень, Паровозная, 8, стр. 1</small>
+      <h3>${esc(v.service)}</h3>${esc(v.car)} · ${v.minutes} мин.</div><b class="badge">${esc(v.status)}</b></article>`,
           )
-          .join("") || "<article>Записей пока нет</article>") +
-        '<button id="again">Записаться на сервис</button>';
-      $("#exit").onclick = async () => {
+          .join("") ||
+        "<article>Здесь появятся ваши записи и история обслуживания.</article>"
+      }
+      <button id="again">Записаться на сервис ${icon("arrow-right")}</button>`;
+    $("#exit").onclick = async () => {
+      try {
         await api("client/logout", {});
-        key = "";
-        sessionStorage.removeItem("client");
-        client();
-      };
-      $("#again").onclick = () => $("#start").click();
-      paint();
-      return;
-    } catch {
-      key = "";
-      sessionStorage.removeItem("client");
+      } catch (err) {
+        if (err.status !== 401)
+          return alert("Не удалось завершить сеанс. Попробуйте ещё раз.");
+      }
+      setSession();
+      auth();
+    };
+    if ($("#upgrade")) $("#upgrade").onclick = () => auth("register", true);
+    $("#again").onclick = () => $("#start").click();
+    paint();
+  } catch (err) {
+    if (err.status === 401) {
+      setSession();
+      auth();
+      $("output").textContent = "Войдите снова, чтобы посмотреть записи.";
+    } else {
+      main.innerHTML =
+        '<article>Не удалось загрузить записи. <button id="retry">Повторить</button></article>';
+      $("#retry").onclick = client;
     }
   }
-  main.innerHTML =
-    '<form class="panel"><h2>Кабинет клиента</h2><div class="tabs">' +
-    ["login", "register", "code"]
-      .map(
-        (x, i) =>
-          '<button type="button" data-mode="' +
-          x +
-          '" class="' +
-          (mode === x ? "" : "off") +
-          '">' +
-          ["Вход", "Регистрация", "По коду"][i] +
-          "</button>",
-      )
-      .join("") +
-    "</div>" +
-    (mode === "code"
-      ? field("Код из заявки", "code", "", "required")
-      : field("Электронная почта", "email", "", 'type="email" required') +
-        field(
-          "Пароль от 8 символов",
-          "password",
-          "",
-          'type="password" minlength="8" maxlength="72" required',
-        )) +
-    "<output></output><button>" +
-    (mode === "register" ? "Создать аккаунт" : "Войти") +
-    '</button><a href="/master">Вход для мастера →</a></form>';
+}
+function auth(mode = "login", upgrade = false) {
+  const register = mode === "register",
+    code = mode === "code";
+  const email = $('main [name="email"]')?.value || "";
+  main.innerHTML = `<form class="panel auth">
+    <h2>${register ? "Создать аккаунт" : code ? "Вход по коду" : "Личный кабинет"}</h2>
+    <p class="muted">${upgrade ? "Привяжем ваши записи к почте. Гостевой код перестанет действовать." : code ? "Вставьте код, который получили после записи без регистрации." : "Здесь можно следить за статусом ремонта и смотреть историю визитов."}</p>
+    ${code || upgrade ? "" : `<div class="tabs"><button type="button" data-mode="login" class="${register ? "off" : ""}">Вход</button><button type="button" data-mode="register" class="${register ? "" : "off"}">Регистрация</button></div>`}
+    ${
+      code
+        ? field("Код из заявки", "code", "", 'required autocomplete="off"')
+        : field(
+            "Электронная почта",
+            "email",
+            email,
+            'type="email" required autocomplete="username" placeholder="mail@example.ru"',
+          ) +
+          `<div class="password">${field("Пароль", "password", "", `type="password" minlength="8" required autocomplete="${register ? "new" : "current"}-password" placeholder="${register ? "Не меньше 8 символов" : "Введите пароль"}"`)}
+    <button type="button" id="eye" aria-label="Показать пароль">${icon("eye")}</button></div>`
+    }
+    <output role="alert"></output>
+    <button type="submit">${register ? "Создать аккаунт" : "Войти"}</button>
+    <button type="button" class="text-link" data-mode="${code || upgrade ? "login" : "code"}">${upgrade ? "Вернуться к записям" : code ? "Войти по почте" : "Войти по коду заявки"}</button>
+    ${upgrade ? "" : '<a class="staff-link" href="/master">Вход для мастера ↗</a>'}</form>`;
   paint();
+  if (!code) {
+    $('main [name="password"]').maxLength = 72;
+    $('main [name="email"]').maxLength = 160;
+    passwordToggle();
+  }
   document
     .querySelectorAll("[data-mode]")
-    .forEach((b) => (b.onclick = () => client(b.dataset.mode)));
+    .forEach(
+      (b) => (b.onclick = () => (upgrade ? client() : auth(b.dataset.mode))),
+    );
   $("form").onsubmit = async (e) => {
     e.preventDefault();
-    const values = Object.fromEntries(new FormData(e.target));
+    const form = e.currentTarget,
+      values = Object.fromEntries(new FormData(form));
+    form.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    form.querySelector("output").textContent = "";
     try {
-      if (mode === "code") {
-        key = values.code.trim();
-        await api("client/history", {});
-      } else key = (await api("client/" + mode, values)).token;
-      sessionStorage.setItem("client", key);
-      client();
-    } catch {
-      key = "";
-      $("output").textContent =
-        mode === "register"
-          ? "Проверьте почту. Возможно, аккаунт уже есть."
-          : "Проверьте данные входа.";
+      if (code) {
+        const token = values.code.trim();
+        if (!/^[A-Za-z0-9]{40}$/.test(token))
+          throw Error("Проверьте код из заявки.");
+        await api("client/history", {}, token);
+        setSession(token);
+      } else {
+        setSession((await api("client/" + mode, values)).token);
+      }
+      await client();
+    } catch (err) {
+      form.querySelector("output").textContent =
+        err.status === 409
+          ? "Эта почта уже зарегистрирована. Войдите по паролю."
+          : err.status === 401
+            ? code
+              ? "Проверьте код из заявки."
+              : upgrade
+                ? "Срок действия кода истёк."
+                : "Проверьте почту и пароль."
+            : err.status === 422
+              ? "Проверьте почту и длину пароля."
+              : err.message;
+      form.querySelectorAll("button").forEach((b) => (b.disabled = false));
     }
   };
 }

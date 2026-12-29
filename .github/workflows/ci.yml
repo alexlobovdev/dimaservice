@@ -24,6 +24,7 @@ jobs:
           DB_CONNECTION: sqlite
         run: |
           node --check frontend/public/app.js
+          node --check frontend/public/workshop.js
           cd backend
           mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/views storage/logs
           composer install --no-interaction --prefer-dist

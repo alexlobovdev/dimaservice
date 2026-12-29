@@ -2,6 +2,7 @@
 
 namespace App;
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -95,6 +96,7 @@ class Portal
             $service->url = '/uslugi/'.Str::slug($service->title, '-', 'ru').'-'.$service->id;
             $service->group = '/razdel/'.(Str::slug($service->category, '-', 'ru') ?: md5($service->category));
         }
+
         return ['services' => $services, 'slots' => $r->boolean('list') ? [] : $this->slots($this->item($r->integer('id'))?->minutes ?? 60)];
     }
 
@@ -107,7 +109,8 @@ class Portal
 
     private function account(Request $r)
     {
-        return DB::table('accounts')->where('token', hash('sha256', (string) $r->bearerToken()))->first();
+        return DB::table('accounts')->where('token', hash('sha256', (string) $r->bearerToken()))
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->first();
     }
 
     public function client(Request $r, string $mode)
@@ -118,12 +121,24 @@ class Portal
             $r->validate(['email' => 'required|email|max:160', 'password' => 'required|string|min:8|max:72']);
             $email = strtolower($r->email);
             if ($mode === 'register') {
-                abort_if(DB::table('accounts')->where('email', $email)->exists(), 409);
-                DB::table('accounts')->insert(['email' => $email, 'password' => password_hash($r->password, PASSWORD_DEFAULT), 'token' => $digest]);
+                $values = ['email' => $email, 'password' => password_hash($r->password, PASSWORD_DEFAULT),
+                    'token' => $digest, 'expires_at' => now()->addDays(30)];
+                try {
+                    if ($r->bearerToken()) {
+                        $guest = $this->account($r);
+                        abort_unless($guest && ! $guest->email, 401);
+                        abort_unless(DB::table('accounts')->where('id', $guest->id)->where('token', $guest->token)
+                            ->whereNull('email')->update($values), 409);
+                    } else {
+                        DB::table('accounts')->insert($values);
+                    }
+                } catch (UniqueConstraintViolationException) {
+                    abort(409);
+                }
             } else {
                 $a = DB::table('accounts')->where('email', $email)->first();
                 abort_unless($a && password_verify($r->password, $a->password), 401);
-                DB::table('accounts')->where('id', $a->id)->update(['token' => $digest]);
+                DB::table('accounts')->where('id', $a->id)->update(['token' => $digest, 'expires_at' => now()->addDays(30)]);
             }
 
             return compact('token');
@@ -143,8 +158,9 @@ class Portal
 
     public function book(Request $r)
     {
-        $b = $r->validate(['id' => 'required|integer|min:0', 'slot' => 'required|date_format:Y-m-d H:i', 'name' => 'required|string|max:100', 'car' => 'required|string|max:100', 'note' => 'nullable|string|max:500', 'phone' => 'required|string|max:25']);
+        $b = $r->validate(['id' => 'required|integer|min:0', 'slot' => 'required|date_format:Y-m-d H:i', 'name' => 'required|string|max:100', 'car' => 'required|string|max:100', 'identifier' => 'nullable|string|max:30', 'note' => 'nullable|string|max:500', 'phone' => 'required|string|max:25']);
         abort_unless(preg_match('/^(?:7|8)?(\d{10})$/', preg_replace('/\D/', '', $b['phone']), $match), 422);
+        $b['identifier'] = Workshop::identifier($b['identifier'] ?? null);
         $b['phone'] = '+7'.$match[1];
 
         return DB::transaction(function () use ($b, $r) {
@@ -155,6 +171,7 @@ class Portal
             abort_unless(in_array($b['slot'], $this->slots($item->minutes), true), 409);
             $account = $this->account($r);
             $token = null;
+            abort_if($r->bearerToken() && ! $account, 401);
             if (! $account) {
                 $token = Str::random(40);
                 $b['account_id'] = DB::table('accounts')->insertGetId(['token' => hash('sha256', $token)]);
@@ -185,7 +202,7 @@ class Portal
         if ($action === 'status') {
             DB::transaction(function () use ($r) {
                 $this->lock();
-                $r->validate(['id' => 'required|integer', 'status' => 'required|in:Новая,Подтверждена,Выполнена,Отменена']);
+                $r->validate(['id' => 'required|integer', 'status' => 'required|in:Новая,Подтверждена,В работе,Выполнена,Отменена']);
                 $v = DB::table('visits')->find($r->id);
                 abort_unless($v, 404);
                 if ($v->status === $r->status) {
@@ -199,10 +216,18 @@ class Portal
                 $this->notify($v);
             });
         }
+        $visits = DB::table('visits')->orderBy('slot', $master ? 'asc' : 'desc')
+            ->get(['id', 'service', 'minutes', 'slot', 'name', 'phone', 'car', 'note', 'status', 'identifier', 'vehicle_id', 'work_order', 'revision']);
+        $vehicles = DB::table('vehicles')->whereIn('id', $visits->pluck('vehicle_id')->filter()->unique())
+            ->get(['id', 'plate', 'vin', 'mileage', 'model', 'year', 'color'])->keyBy('id');
+        foreach ($visits as $visit) {
+            $visit->vehicle = $vehicles->get($visit->vehicle_id);
+        }
         if ($master) {
-            return ['visits' => DB::table('visits')->orderBy('slot')->get(['id', 'service', 'minutes', 'slot', 'name', 'phone', 'car', 'note', 'status'])];
+            return compact('visits');
         }
 
-        return ['services' => DB::table('services')->orderBy('id')->get(), 'visits' => DB::table('visits')->orderByDesc('id')->get(['id', 'service', 'minutes', 'slot', 'name', 'phone', 'car', 'note', 'status']), 'channels' => $this->channels(), 'failed' => DB::table('outbox')->where('tries','>=',5)->count()];
+        return ['services' => DB::table('services')->orderBy('id')->get(), 'visits' => $visits,
+            'channels' => $this->channels(), 'failed' => DB::table('outbox')->where('tries', '>=', 5)->count()];
     }
 }
