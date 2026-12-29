@@ -39,3 +39,22 @@ Artisan::command('messages:connect',function(){
     }
     return 0;
 });
+
+Artisan::command('reports:sync {--restore}', function () {
+    $pending=DB::table('vehicle_reports');
+    if ($this->option('restore')) {
+        $pending->whereNull('encrypted_response');
+    }else{
+        $pending->where('next_check','<=',now());
+    }
+    foreach ($pending->orderBy('id')->limit(5)->get(['id','provider_id','identifier']) as $row) {
+        try {
+            App\VehicleReport::refresh($row,$row->identifier);
+            $this->info("Saved report #{$row->id}");
+        } catch (Throwable $e) {
+            $expired=$e instanceof Symfony\Component\HttpKernel\Exception\HttpException && $e->getStatusCode()===404;
+            DB::table('vehicle_reports')->where('id',$row->id)->whereNotNull('next_check')->update(['next_check'=>$expired?null:now()->addMinutes(2)]);
+            $this->warn("Could not refresh report #{$row->id}");
+        }
+    }
+});

@@ -213,8 +213,59 @@ try {
         vehicle: { plate: visit.identifier, model: visit.car },
         identifier: visit.identifier,
         history: [visit],
-        plateApi: false,
+        plateApi: true,
       });
+    if (url === "/api/workshop/report") {
+      const params = request.postDataJSON();
+      if (params.mode === "quote")
+        return respond({
+          ticket: "approved",
+          limit: 75.5,
+          fits: true,
+          count: 36,
+          plan: [{ name: "Расшифровка VIN", run: "now" }],
+        });
+      if (params.mode === "order" && params.ticket === "approved")
+        return respond({
+          id: 3,
+          status: "done",
+          vehicle: {
+            model: "Обновлённая модель",
+            gearbox: "6AT",
+            drive: "FWD",
+            body: "Седан",
+          },
+          completeData: true,
+          sections: { decode: { status: "done", rows: [] } },
+          archive: [{ id: 3, created_at: "2026-12-29" }],
+        });
+      if (params.mode === "details")
+        return respond({
+          raw: JSON.stringify({
+            blocks: [
+              {
+                code: "decode",
+                name: "Расшифровка VIN",
+                status: "done",
+                data: {
+                  variants: [
+                    {
+                      transmission: { name: "6AT" },
+                      extra: "<img src=x onerror=alert(1)>",
+                    },
+                  ],
+                },
+              },
+              {
+                code: "test",
+                name: "Новый источник",
+                status: "done",
+                data: { extra: "12345" },
+              },
+            ],
+          }),
+        });
+    }
     if (url === "/api/workshop/documents") return respond({ documents: [] });
     if (url === "/api/workshop/order")
       return respond({
@@ -246,6 +297,31 @@ try {
   await page.click("[data-car]");
   await page.waitForSelector('[name="vin"]');
   assert.equal(await page.inputValue('[name="plate"]'), visit.identifier);
+  await page.click("[data-report]");
+  await page.getByRole("button", { name: "Заказать отчёт до 75.5 ₽" }).click();
+  await page.click("[data-copy]");
+  assert.equal(await page.inputValue("[name=gearbox]"), "6AT");
+  assert.equal(await page.inputValue("[name=model]"), visit.car);
+  await page.click("[data-details]");
+  await page.fill("[data-filter]", "коробка");
+  assert.equal(await page.locator(".report-list>details:visible").count(), 1);
+  await page.locator(".report-list>details:visible>summary").click();
+  assert.equal(await page.locator(".report-data img").count(), 0);
+  assert(
+    (await page.locator(".report-data pre").textContent()).includes(
+      "Новый источник",
+    ),
+  );
+  for (const width of [320, 390, 1024]) {
+    await page.setViewportSize({ width, height: 840 });
+    assert(
+      await page
+        .locator("dialog")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      "Report overflow " + width,
+    );
+  }
+
   await page.click(".close");
   await page.click("[data-order]");
   await page.fill('[name="technician"]', "Мастер");

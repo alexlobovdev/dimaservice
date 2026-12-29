@@ -123,7 +123,7 @@ function vehicleForm(
     }</div></div>`;
   const form = root.querySelector("form");
   externalHistory(form, { plateApi, report, identifier });
-  const output = form.querySelector("output");
+  const output = form.querySelector(":scope > output");
   const mileage = form.elements.mileage;
   mileage.oninput = () => {
     output.textContent =
