@@ -1,16 +1,14 @@
-import { externalHistory } from "./reports.js";
+import { vehicleCard } from "./reports.js";
 import { esc, icon, paint, field, api } from "./core.js";
 import {
   carKey,
   tyumenDate,
-  totalCost,
   serialize,
-  billable,
 } from "./order-utils.js";
 import { data, update } from "./staff.js";
 export function vehicleSearch(root, visit) {
   root.innerHTML = `<form class="finder"><label>Госномер с регионом или VIN<input name="identifier" maxlength="30" placeholder="А123ВС72 или 17 символов VIN" required value="${esc(visit ? carKey(visit) : "")}"></label>
-    <button>${icon("search")} Найти</button></form><div class="found" aria-live="polite"></div>`;
+    <button>${icon("search")} Найти</button></form><div class="found"></div>`;
   const finder = root.querySelector("form"),
     result = root.querySelector(".found");
   let seq = 0,
@@ -74,9 +72,10 @@ export function vehicleSearch(root, visit) {
 }
 function vehicleForm(
   root,
-  { vehicle: car, history, plateApi, report, identifier },
+  response,
   visit,
 ) {
+  const {vehicle:car}=response;
   const fields = [
     ["plate", "Госномер"],
     ["vin", "VIN"],
@@ -95,34 +94,24 @@ function vehicleForm(
     ["color", "Цвет"],
     ["mileage", "Пробег, км", 'type="number" min="0" max="9999999"'],
   ];
-  root.innerHTML = `<div class="vehicle-layout"><form class="vehicle panel-box">
-    <h3>${car.id ? "Карточка автомобиля" : "Новый автомобиль"}</h3>
+  root.innerHTML = `<div class="auto-card">
+    <div class="auto-top"><div class="auto-head"></div><div class="auto-nav"></div></div>
+    <div class="external"></div>
+    <div data-panel="overview" class="auto-overview"></div>
+    <div data-panel="report" class="report-data"></div>
+    <div data-panel="history" class="auto-history"></div>
+    <form class="vehicle auto-box" data-panel="edit">
+    <h3 class="auto-title">${car.id?"Редактирование карточки":"Данные автомобиля"}</h3>
+    <small data-fill-note></small>
     <div class="fields">${fields.map(([k, label, extra]) => field(label, k, car[k] ?? (k === "model" ? visit?.car : ""), extra)).join("")}</div>
     <div class="actions"><button class="secondary" type="button" data-decode="vin">Расшифровать VIN</button>
     </div>
     <small class="source">По VIN отправим в NHTSA только первые 11 символов. Доступны не все модели.</small>
-    <div class="external"></div>
     <label>Заметки мастера<textarea rows="3" name="memo" maxlength="2000">${esc(car.memo)}</textarea></label>
     <output role="alert"></output><button type="submit">${visit ? "Сохранить для записи №" + visit.id : "Сохранить карточку"}</button></form>
-    <div class="history panel-box"><h3>История обслуживания</h3>${
-      history
-        .map((h) => {
-          const order = h.work_order && JSON.parse(h.work_order);
-          return `<div><small>№${h.id} · ${h.slot} · ${esc(h.status)}</small><b>${esc(h.service)}</b><p>${esc(h.name)} · ${esc(h.phone)}</p>${esc(h.note)}
-        ${
-          order
-            ? `<p>${billable(order.lines)
-                .map((l) => esc(l.title))
-                .join(
-                  ", ",
-                )}</p><b>${totalCost(order.lines)}</b> ${order.mileage ? esc(order.mileage) + " км" : ""}${order.recommendations ? `<p><b>${esc(order.priority)}</b> ${esc(order.recommendations)}</p><small>${esc(order.dueDate)} ${order.dueMileage ? esc(order.dueMileage) + " км" : ""}</small>` : ""}`
-            : ""
-        }</div>`;
-        })
-        .join("") || '<p class="muted">Визитов ещё не было.</p>'
-    }</div></div>`;
+    </div>`;
   const form = root.querySelector("form");
-  externalHistory(form, { plateApi, report, identifier });
+  vehicleCard(root,response,visit);
   const output = form.querySelector(":scope > output");
   const mileage = form.elements.mileage;
   mileage.oninput = () => {
@@ -190,7 +179,7 @@ function vehicleForm(
       });
       if (result.vehicle.id === id) {
         vehicleForm(root, result);
-        root.querySelector("h3").textContent = "Карточка сохранена";
+        root.querySelector(".auto-card").insertAdjacentHTML("afterbegin",'<small role="status" class="auto-saved">Карточка сохранена</small>');
         root.scrollIntoView({ block: "start" });
       }
     } catch (err) {

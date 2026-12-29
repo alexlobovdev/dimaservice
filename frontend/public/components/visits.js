@@ -68,7 +68,7 @@ export function visitList(root, visits) {
       show(
         "<h2>Автомобиль · запись №" + v.id + '</h2><div id="car-search"></div>',
       );
-      modal.className = "wide";
+      modal.className = "wide vehicle-dialog";
       vehicleSearch($("#car-search"), v);
     };
     paint();

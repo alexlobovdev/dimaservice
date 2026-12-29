@@ -198,6 +198,7 @@ try {
     lines: [{ group: "Работа", title: "Осмотр", qty: 1, price: 1500 }],
     checks: [],
   };
+  let savedVehicleReport = null, providerEnabled = true;
   await page.route("**/api/**", async (route) => {
     const request = route.request(),
       url = new URL(request.url()).pathname;
@@ -213,7 +214,8 @@ try {
         vehicle: { plate: visit.identifier, model: visit.car },
         identifier: visit.identifier,
         history: [visit],
-        plateApi: true,
+        plateApi: providerEnabled,
+        report: savedVehicleReport,
       });
     if (url === "/api/workshop/report") {
       const params = request.postDataJSON();
@@ -226,7 +228,7 @@ try {
           plan: [{ name: "Расшифровка VIN", run: "now" }],
         });
       if (params.mode === "order" && params.ticket === "approved")
-        return respond({
+        return respond(savedVehicleReport = {
           id: 3,
           status: "done",
           vehicle: {
@@ -262,6 +264,32 @@ try {
                 status: "done",
                 data: { extra: "12345" },
               },
+              {
+                code: "probeg", status: "done",
+                data: { records: [
+                  { date_of_diagnosis: "2025-04-10", car_mileage: 125000 },
+                  { date_of_diagnosis: "2020-04-10", car_mileage: 80000 },
+                  { date_of_diagnosis: "2023-04-10", car_mileage: 75000 },
+                ] },
+              },
+              {
+                code: "gibdd", status: "done",
+                data: { record: { ownershipPeriods: [
+                  { from: "2015-02-01", to: "2020-05-12", personType: "Физическое лицо" },
+                  { from: "2020-05-12", personType: "Юридическое лицо" },
+                ] } },
+              },
+              {
+                code: "accidents", status: "done",
+                data: { records: [
+                  { date: "2018-05-10", type: "Столкновение", damageDescription: "Задний бампер" },
+                  { date: "2024-08-12", type: "Наезд", damageDescription: "Переднее крыло" },
+                ] },
+              },
+              { code: "score", status: "done", data: { status: { restricted: false, wanted: false, spec_wanted: false } } },
+              { code: "osago_history", status: "done", data: { policies: [{ companyName: "Страховая компания", startDate: "2026-01-01", endDate: "2027-01-01", isActive: true }] } },
+              { code: "pledge", status: "failed", data: { found: 0 }, reason: "Источник временно недоступен" },
+              ...Array.from({ length: 28 }, (_, i) => ({ code: "extra_" + i, name: "Проверка " + (i + 1), status: "not_found" })),
             ],
           }),
         });
@@ -290,6 +318,7 @@ try {
   assert(
     (await page.inputValue('[name="note"]')).includes(report.recommendations),
   );
+  await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto(root + "/master");
   await page.fill('[name="email"]', "master@example.com");
   await page.fill('[name="password"]', "master-pass");
@@ -298,30 +327,69 @@ try {
   await page.waitForSelector('[name="vin"]');
   assert.equal(await page.inputValue('[name="plate"]'), visit.identifier);
   await page.click("[data-report]");
-  await page.getByRole("button", { name: "Заказать отчёт до 75.5 ₽" }).click();
+  await page.getByRole("button", { name: "Заказать отчёт до 75,5 ₽" }).click();
   await page.click("[data-copy]");
   assert.equal(await page.inputValue("[name=gearbox]"), "6AT");
   assert.equal(await page.inputValue("[name=model]"), visit.car);
+  assert.equal(await page.locator('.auto-nav [data-pane="report"] span').textContent(), "36");
+  assert(await page.locator('[data-panel="edit"]').isVisible());
+  await page.click('.auto-nav [data-pane="overview"]');
   await page.click("[data-details]");
   await page.fill("[data-filter]", "коробка");
   assert.equal(await page.locator(".report-list>details:visible").count(), 1);
-  await page.locator(".report-list>details:visible>summary").click();
+  assert(await page.locator('.report-body').getByText("6AT", { exact: true }).first().isVisible());
   assert.equal(await page.locator(".report-data img").count(), 0);
+  await page.locator(".report-meta > summary").click();
   assert(
     (await page.locator(".report-data pre").textContent()).includes(
       "Новый источник",
     ),
   );
+  await page.fill('[data-filter]', '12345');
+  assert(await page.locator('.report-field').getByText('12345', { exact: true }).isVisible());
+  await page.fill('[data-filter]', 'нет такого значения');
+  assert.equal(await page.locator('.report-block').count(), 0);
+  await page.fill('[data-filter]', '');
+  await page.click('[data-group="legal"]');
+  assert.equal(await page.locator('.report-block').count(), 2);
+  assert.equal(await page.locator('.report-block').last().locator('.report-state').textContent(), 'Ошибка');
+  await page.click('[data-group="ownership"]');
+  assert.equal(await page.locator('.report-body .auto-event').first().locator('small').textContent(), 'Юридическое лицо');
+  await page.click('[data-group="damages"]');
+  assert.equal(await page.locator('.report-body .auto-event strong').first().textContent(), 'Наезд');
+  await page.click('[data-group="mileage"]');
+  assert(await page.locator('.report-body .car-plot svg').isVisible());
+  assert.equal(await page.locator('.car-mileage tbody tr').count(), 3);
+  assert.equal(await page.locator('.car-mileage .decrease').count(), 1);
+  assert(await page.locator('.report-body .auto-warning').isVisible());
   for (const width of [320, 390, 1024]) {
     await page.setViewportSize({ width, height: 840 });
-    assert(
-      await page
-        .locator("dialog")
-        .evaluate((el) => el.scrollWidth <= el.clientWidth),
-      "Report overflow " + width,
-    );
+    for (const pane of ['overview', 'report', 'history', 'edit']) {
+      await page.click(`.auto-nav [data-pane="${pane}"]`);
+      assert(
+        await page.locator('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth),
+        `${pane} overflow ${width}`,
+      );
+      assert.equal(await page.locator('[data-panel]:visible').count(), 1);
+    }
+    await page.click('.auto-nav [data-pane="report"]');
+    if (width < 760) {
+      await page.selectOption('[data-category]', 'ownership');
+      assert.equal(await page.locator('.report-body .auto-event').count(), 2);
+      await page.selectOption('[data-category]', 'mileage');
+    }
   }
 
+  await page.click(".close");
+  providerEnabled = false;
+  await page.click('[data-car]');
+  await page.waitForSelector('.auto-overview .car-plot svg');
+  assert.equal(await page.locator('[data-report]').count(), 0);
+  await page.click('.auto-indicators [data-jump="damages"]');
+  assert.equal(await page.locator('.report-body .auto-event').count(), 2);
+  await page.click('.auto-nav [data-pane="overview"]');
+  await page.click('.auto-indicators [data-jump="ownership"]');
+  assert.equal(await page.locator('.report-body .auto-event').count(), 2);
   await page.click(".close");
   await page.click("[data-order]");
   await page.fill('[name="technician"]', "Мастер");
