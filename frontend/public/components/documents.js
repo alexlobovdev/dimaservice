@@ -191,6 +191,7 @@ export function editOrder(visit) {
     company: station,
     ...data.defaults,
     date: tyumenDate(),
+    technician: data.master?.name ? "Мастер-приёмщик " + data.master.name : "",
     customer: visit.name,
     request: visit.note || visit.service,
     mileage: visit.vehicle?.mileage,

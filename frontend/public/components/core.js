@@ -33,9 +33,10 @@ async function api(url, b, token = key) {
   });
   if (!r.ok) {
     const messages = {
-      401: staff
-        ? "Проверьте ключ доступа."
-        : "Сеанс завершён. Войдите в кабинет снова.",
+      401:
+        staff && !master
+          ? "Проверьте ключ администратора."
+          : "Сеанс завершён. Войдите в кабинет снова.",
       404: "Данные не найдены. Заполните поля вручную.",
       409: url.startsWith("workshop/")
         ? "Данные уже изменились или номер и VIN принадлежат разным карточкам. Откройте карточку заново."
@@ -98,3 +99,17 @@ export {
   field,
   setSession,
 };
+
+export function passwordToggle() {
+  const eye = $("#eye"),
+    input = $('input[name="password"]');
+  eye.onclick = () => {
+    input.type = input.type === "password" ? "text" : "password";
+    eye.setAttribute(
+      "aria-label",
+      input.type === "password" ? "Показать пароль" : "Скрыть пароль",
+    );
+    eye.innerHTML = icon(input.type === "password" ? "eye" : "eye-off");
+    paint();
+  };
+}

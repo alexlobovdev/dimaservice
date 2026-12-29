@@ -202,6 +202,7 @@ try {
     const request = route.request(),
       url = new URL(request.url()).pathname;
     const respond = (json) => route.fulfill({ json });
+    if (url === "/api/staff/login") return respond({ token: "test-staff" });
     if (url === "/api/manage")
       return respond({ visits: [visit], defaults: {} });
     if (url === "/api/client/history")
@@ -239,8 +240,9 @@ try {
     (await page.inputValue('[name="note"]')).includes(report.recommendations),
   );
   await page.goto(root + "/master");
-  await page.fill('[name="password"]', "master");
-  await page.click(".panel button");
+  await page.fill('[name="email"]', "master@example.com");
+  await page.fill('[name="password"]', "master-pass");
+  await page.click('.panel button[type="submit"]');
   await page.click("[data-car]");
   await page.waitForSelector('[name="vin"]');
   assert.equal(await page.inputValue('[name="plate"]'), visit.identifier);

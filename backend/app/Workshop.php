@@ -29,8 +29,7 @@ class Workshop
 
     public function handle(Request $request, string $action)
     {
-        $key = env($request->header('X-Role') === 'master' ? 'MASTER_KEY' : 'ADMIN_KEY');
-        abort_unless($key && hash_equals($key, (string) $request->bearerToken()), 401);
+        Staff::authorize($request);
 
         return match ($action) {
             'lookup' => $this->lookup($request),

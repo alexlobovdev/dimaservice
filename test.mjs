@@ -40,10 +40,23 @@ await call("status", { id, status: "Отменена" }, "test");
 const guest = await call("book", { ...b, id: 1 });
 assert.equal((await call("client/history", {}, guest.token)).visits.length, 1);
 assert.equal((await call("client/history", {}, token)).visits.length, 1);
-if (process.env.MASTER_KEY) {
-  await call("manage", {}, process.env.MASTER_KEY, 200, "master");
-  await call("service", {}, process.env.MASTER_KEY, 403, "master");
-}
+const employee = { email: "m" + user.email, name: "Иван" };
+await call("manage", {}, "master", 401, "master");
+const { invite, team } = await call("team/invite", employee, "test");
+const signup = { ...employee, password: "example-password", invite };
+const first = await call("staff/activate", signup);
+await call("staff/activate", signup, "", 401);
+const { token: staffToken } = await call("staff/login", {
+  email: employee.email,
+  password: signup.password,
+});
+await call("manage", {}, first.token, 401, "master");
+assert.equal(
+  (await call("manage", {}, staffToken, 200, "master")).master.name,
+  employee.name,
+);
+await call("service", {}, staffToken, 403, "master");
+await call("team/list", {}, staffToken, 401, "master");
 const long = services.find((s) => s.minutes === 480);
 const times = await call("catalog?id=" + long.id);
 assert(
@@ -75,9 +88,9 @@ assert.equal(
 );
 await call("client/register", user, "", 409);
 await call("workshop/lookup", { identifier: "А123ВС72" }, token, 401);
-if (process.env.MASTER_KEY) {
+{
   const shop = (path, body, status = 200) =>
-    call("workshop/" + path, body, process.env.MASTER_KEY, status, "master");
+    call("workshop/" + path, body, staffToken, status, "master");
   await shop("lookup", { identifier: "broken" }, 422);
   const vehicle = {
     visit: guest.id,
@@ -166,6 +179,15 @@ if (process.env.MASTER_KEY) {
   await call("client/resolve", { ...resolve, resolved: false }, upgrade.token);
   assert.equal((await history()).resolved, false);
 }
+const staffId = { id: team.find((m) => m.email === employee.email).id };
+const reset = await call("team/reset", staffId, "test");
+await call("manage", {}, staffToken, 401, "master");
+await call("staff/login", signup, "", 401);
+const next = await call("staff/activate", { ...signup, invite: reset.invite });
+await call("staff/logout", {}, next.token);
+await call("manage", {}, next.token, 401, "master");
+await call("team/disable", staffId, "test");
+await call("staff/login", signup, "", 401);
 console.log(
   "API, catalog, guest upgrade, permissions and workshop tests passed.",
 );

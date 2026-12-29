@@ -1,3 +1,5 @@
+import { team } from "./team.js";
+import { passwordToggle, icon } from "./core.js";
 import { providerSettings } from "./reports.js";
 import {
   $,
@@ -17,31 +19,92 @@ import { vehicleSearch } from "./vehicles.js";
 import { settings } from "./documents.js";
 let tab = 0;
 export let data;
-export function login() {
+let invite = new URLSearchParams(location.hash.slice(1)).get("invite");
+if (master && invite) history.replaceState(null, "", "/master");
+export async function login() {
   setStaffKey("");
   data = null;
   tab = 0;
   $("#start").textContent = "Услуги";
   modal.replaceChildren();
-  main.innerHTML =
-    '<form class="panel"><h2>' +
-    (master ? "Кабинет мастера" : "Администратор") +
-    "</h2>" +
-    field("Ключ доступа", "password", "", 'type="password" required') +
-    "<output></output><button>Войти</button></form>";
-  paint();
-  $("form").onsubmit = async (e) => {
-    e.preventDefault();
-    const credential = e.target.password.value;
+  const remembered = master && sessionStorage.getItem("master");
+  if (remembered && !invite) {
     try {
+      data = await api("manage", {}, remembered);
+      setStaffKey(remembered);
+      $("#start").textContent = "Новая запись";
+      return admin();
+    } catch (err) {
+      if (err.status === 401) sessionStorage.removeItem("master");
+    }
+  }
+  const activate = master && !!invite;
+  const title = activate
+    ? "Создайте пароль"
+    : master
+      ? "Кабинет мастера"
+      : "Администратор";
+  main.innerHTML = `<form class="panel auth"><h2>${title}</h2>
+    ${
+      master
+        ? `<p class="muted">${activate ? "Введите почту из приглашения и задайте пароль для входа." : "Первый вход и восстановление пароля — по ссылке от администратора сервиса."}</p>
+    ${field("Электронная почта", "email", "", 'type="email" autocomplete="username" required placeholder="mail@example.ru"')}`
+        : ""
+    }
+    <div class="password">${field(master ? "Пароль" : "Ключ администратора", "password", "", `type="password" required ${master ? 'minlength="8"' : ""} autocomplete="${activate ? "new" : "current"}-password" placeholder="${activate ? "Не меньше 8 символов" : master ? "Введите пароль" : "Введите ключ"}"`)}
+    <button type="button" id="eye" aria-label="Показать пароль">${icon("eye")}</button></div>
+    <output role="alert"></output><button type="submit">${activate ? "Установить пароль и войти" : "Войти"}</button>
+    ${activate ? '<a href="/master">Вернуться ко входу</a>' : master ? '<a class="staff-link" href="/client">Кабинет клиента →</a>' : ""}</form>`;
+  paint();
+  passwordToggle();
+  const form = main.querySelector("form");
+  if (master) form.elements.password.maxLength = 72;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    const values = Object.fromEntries(new FormData(form));
+    try {
+      const credential = master
+        ? (
+            await api(
+              "staff/" + (activate ? "activate" : "login"),
+              { ...values, invite },
+              "",
+            )
+          ).token
+        : values.password;
+      if (master) {
+        sessionStorage.setItem("master", credential);
+        invite = null;
+      }
       data = await api("manage", {}, credential);
       setStaffKey(credential);
       $("#start").textContent = "Новая запись";
       admin();
     } catch (err) {
-      $("output").textContent = err.message;
+      if (master && activate && !invite) return login();
+      form.querySelector("output").textContent =
+        master && err.status === 401
+          ? activate
+            ? "Проверьте почту. Если ссылка устарела, администратор может создать новую."
+            : "Проверьте почту и пароль."
+          : err.message;
+      submit.disabled = false;
     }
   };
+}
+async function logout() {
+  if (master) {
+    try {
+      await api("staff/logout", {});
+    } catch (err) {
+      if (err.status !== 401)
+        return alert("Не удалось завершить сеанс. Повторите выход.");
+    }
+    sessionStorage.removeItem("master");
+  }
+  login();
 }
 let pending = 0;
 export async function update(url, b) {
@@ -54,6 +117,10 @@ export async function update(url, b) {
     admin();
   } catch (err) {
     if (!key || id !== pending) return;
+    if (err.status === 401 && master) {
+      sessionStorage.removeItem("master");
+      return login();
+    }
     alert(err.message);
     admin();
   }
@@ -67,7 +134,7 @@ export function admin() {
     '</h2><button id="exit">Выйти</button></div><div class="tabs">' +
     (master
       ? ["Записи", "Автомобили", "Клиенты"]
-      : ["Записи", "Автомобили", "Клиенты", "Услуги", "Реквизиты"]
+      : ["Записи", "Автомобили", "Клиенты", "Услуги", "Реквизиты", "Мастера"]
     )
       .map(
         (t, i) =>
@@ -83,7 +150,7 @@ export function admin() {
         data.failed +
         "</p>") +
     '<div id="items"></div>';
-  $("#exit").onclick = login;
+  $("#exit").onclick = logout;
   document.querySelectorAll(".tabs button").forEach(
     (b, i) =>
       (b.onclick = () => {
@@ -92,7 +159,8 @@ export function admin() {
       }),
   );
   const items = $("#items");
-  if (tab === 0) {
+  if (tab === 5) team(items);
+  else if (tab === 0) {
     visitList(items, visits);
   } else if (tab === 1) {
     vehicleSearch(items);

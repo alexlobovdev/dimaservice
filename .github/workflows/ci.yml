@@ -18,7 +18,6 @@ jobs:
       - name: Test portal
         env:
           ADMIN_KEY: test
-          MASTER_KEY: master
           APP_KEY: "01234567890123456789012345678901"
           CACHE_STORE: file
           DB_CONNECTION: sqlite

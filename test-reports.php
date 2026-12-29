@@ -5,6 +5,8 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 require __DIR__.'/backend/vendor/autoload.php';
 $app = require __DIR__.'/backend/bootstrap/app.php';
@@ -28,13 +30,22 @@ $complete = array_replace($partial, ['status' => 'done', 'blocks' => [
     ['code' => 'accidents', 'status' => 'not_found', 'data' => []],
 ]]);
 Http::fake(['api.avtovincod.ru/report*' => Http::sequence()
-    ->push(['success' => 1])->push(['cost' => ['estimate_max' => 50, 'fits' => true]])->push($partial, 202)->push($complete)]);
+    ->push(['success' => 1, 'available' => [['code' => 'service']]])->push(['cost' => ['estimate_max' => 50, 'fits' => true], 'blocks' => [['code' => 'probeg', 'run' => 'never']]])->push([], 503)->push($partial, 202)->push($complete)]);
 $input = fn ($b) => Request::create('/', 'POST', $b + ['identifier' => 'A123BC72']);
 VehicleReport::configure($input(['token' => 'demo_credential']));
 checkReport(VehicleReport::token() === 'demo_credential' && DB::table('workshop_settings')->value('provider_key') !== 'demo_credential');
-checkReport(VehicleReport::request($input(['mode' => 'quote']))['limit'] === 50.0);
+$quote = VehicleReport::request($input(['mode' => 'quote']));
+checkReport($quote['limit'] === 50.0 && $quote['unavailable'] === ['probeg']);
 $ref = '2b5de42a-8d74-4466-bdbf-f24c79acc822';
-$created = VehicleReport::request($input(['mode' => 'order', 'reference' => $ref, 'limit' => 50]));
+try {
+    VehicleReport::request($input(['mode' => 'order', 'reference' => $ref, 'limit' => 50]));
+    checkReport(false);
+} catch (HttpException $e) {
+    checkReport($e->getStatusCode() === 503);
+}
+checkReport(VehicleReport::request($input(['mode' => 'quote']))['retry']);
+$created = VehicleReport::request($input(['mode' => 'order', 'reference' => (string) Str::uuid(), 'limit' => 50]));
+checkReport(Http::recorded()[3][0]->hasHeader('Idempotency-Key', $ref) && ! DB::table('report_requests')->exists());
 $report = VehicleReport::request($input(['mode' => 'poll', 'report' => $created['id']]));
 checkReport($report['status'] === 'done' && $report['sections']['probeg']['rows'][0]['car_mileage'] === 15000);
 checkReport(VehicleReport::latest('5UXWX7C5XBA000000') === $report && ! str_contains(json_encode($report), 'secret'));

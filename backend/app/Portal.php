@@ -217,9 +217,7 @@ class Portal
 
     public function admin(Request $r, string $action)
     {
-        $master = $r->header('X-Role') === 'master';
-        $key = env($master ? 'MASTER_KEY' : 'ADMIN_KEY');
-        abort_unless($key && hash_equals($key, (string) $r->bearerToken()), 401);
+        $master = Staff::authorize($r);
         abort_if($master && $action === 'service', 403);
         if ($action === 'service') {
             $id = $r->integer('id');
@@ -254,7 +252,7 @@ class Portal
         }
         $defaults = json_decode(DB::table('workshop_settings')->where('id', 1)->value('defaults') ?? '{}');
         if ($master) {
-            return compact('visits', 'defaults');
+            return compact('visits', 'defaults', 'master');
         }
 
         return ['connected' => (bool) VehicleReport::token(), 'defaults' => $defaults, 'services' => DB::table('services')->orderBy('id')->get(), 'visits' => $visits,

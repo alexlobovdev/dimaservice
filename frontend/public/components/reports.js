@@ -88,7 +88,9 @@ export function externalHistory(form, { plateApi, report, identifier }) {
       <button type="button" data-copy class="secondary">Заполнить пустые поля</button>`
           : ""
       }
-      ${plateApi ? `<button type="button" data-report class="secondary">${report?.status === "running" ? "Обновить готовность" : quote ? "Заказать отчёт до " + esc(quote.limit) + " ₽" : "Узнать цену отчёта"}</button>` : ""}
+      ${quote?.unavailable?.length ? `<small>Недоступно для этой проверки · ${quote.unavailable.map((code) => esc(sections[code])).join(", ")}</small>` : ""}
+      ${quote?.retry ? "<small>Предыдущий запрос остался без ответа. Повтор использует тот же номер операции.</small>" : ""}
+      ${plateApi ? `<button type="button" data-report class="secondary">${report?.status === "running" ? "Обновить готовность" : quote ? (quote.retry ? "Повторить запрос до " : "Заказать отчёт до ") + esc(quote.limit) + " ₽" : "Узнать цену отчёта"}</button>` : ""}
       <output role="status"></output>`;
     const copy = root.querySelector("[data-copy]");
     if (copy)
@@ -140,11 +142,18 @@ export function externalHistory(form, { plateApi, report, identifier }) {
         render();
       } catch (err) {
         root.querySelector("output").textContent =
-          err.status === 402
-            ? "Проверьте баланс провайдера."
-            : err.status === 503
-              ? "Сервис отчётов недоступен. Проверьте подключение."
-              : err.message;
+          err.status === 422
+            ? "Проверьте номер, стоимость и доступность источников. Тестовые номера исключены."
+            : err.status === 402
+              ? "Проверьте баланс провайдера."
+              : err.status === 503
+                ? "Сервис отчётов недоступен. Проверьте подключение."
+                : err.message;
+        if (mode === "order" && [422, 402, 409].includes(err.status)) {
+          quote = null;
+          reference = null;
+          button.textContent = "Узнать цену отчёта";
+        }
         button.disabled = false;
       }
     };

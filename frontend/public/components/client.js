@@ -1,3 +1,4 @@
+import { passwordToggle } from "./core.js";
 import {
   $,
   main,
@@ -10,19 +11,6 @@ import {
   setSession,
 } from "./core.js";
 import "./service-history.js";
-function passwordToggle() {
-  const eye = $("#eye"),
-    input = $('input[name="password"]');
-  eye.onclick = () => {
-    input.type = input.type === "password" ? "text" : "password";
-    eye.setAttribute(
-      "aria-label",
-      input.type === "password" ? "Показать пароль" : "Скрыть пароль",
-    );
-    eye.innerHTML = icon(input.type === "password" ? "eye" : "eye-off");
-    paint();
-  };
-}
 export async function client() {
   if (!key) return auth();
   try {
