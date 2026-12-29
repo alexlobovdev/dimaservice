@@ -1,0 +1,172 @@
+service-history,
+order-lines {
+  display: block;
+  min-width: 0;
+}
+.car-switch {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  max-width: 400px;
+  margin: 22px 0;
+}
+.timeline > h3 {
+  font-size: 24px;
+  margin-top: 34px;
+}
+.timeline details {
+  margin-top: 12px;
+}
+.timeline summary {
+  font-weight: 750;
+  color: var(--blue);
+}
+.timeline article > div,
+.advice p {
+  min-width: 0;
+  white-space: pre-line;
+}
+.advice button,
+.badge {
+  flex-shrink: 0;
+}
+.urgent {
+  color: #b53c18;
+}
+#order {
+  display: block;
+}
+#order details {
+  border-top: 1px solid #dee5ef;
+  padding: 15px 0;
+}
+#order summary {
+  font-size: 17px;
+  font-weight: 800;
+}
+#order details[open] {
+  display: grid;
+  gap: 12px;
+}
+#order details[open] > *,
+#order > div {
+  margin: 10px 0;
+}
+#order details[open] summary {
+  color: var(--blue);
+}
+#order .check-row,
+.line-meta,
+.print-actions {
+  display: grid;
+  gap: 10px;
+  align-items: end;
+  grid-template-columns: 1fr 1fr;
+}
+.line-meta {
+  grid-column: 1/-1;
+  grid-template-columns: 1fr 1fr 0.8fr 1.4fr;
+}
+.order-line {
+  padding: 15px;
+  border-radius: 14px;
+  background: #f4f7fc;
+}
+.order-line input,
+.order-line select {
+  background: white;
+  font-size: 14px;
+  padding: 11px;
+}
+.order-line label {
+  font-size: 13px;
+}
+.print-actions {
+  grid-template-columns: auto 1fr auto;
+  position: sticky;
+  bottom: -28px;
+  padding: 15px 0;
+  background: white;
+  box-shadow: 0 -8px 14px white;
+}
+.print-actions output {
+  grid-column: 1/-1;
+}
+#archive {
+  display: grid;
+  gap: 6px;
+}
+#archive .recent {
+  background: var(--soft);
+}
+#archive .recent:hover {
+  color: var(--ink);
+}
+#paper table td:nth-child(3):last-child {
+  white-space: normal;
+  text-align: left;
+}
+#paper table td:nth-child(2) {
+  white-space: normal;
+  text-align: left;
+}
+#paper p {
+  line-height: 1.32;
+  margin: 9px 0;
+}
+#paper h1 {
+  margin: 16px 0;
+}
+@media (max-width: 760px) {
+  .print-actions {
+    grid-template-columns: 1fr 1fr;
+    bottom: -22px;
+  }
+  .print-actions select {
+    grid-row: 1;
+    grid-column: 1/-1;
+  }
+  .print-actions button {
+    padding: 13px 8px;
+  }
+  .line-meta {
+    grid-template-columns: 1fr 1fr;
+  }
+  .order-line {
+    padding: 10px;
+  }
+  #order .check-row {
+    grid-template-columns: 1fr;
+  }
+  .wide input,
+  .wide select {
+    padding: 11px 6px;
+    font-size: 14px;
+  }
+  .print-actions output {
+    grid-row: 2;
+  }
+}
+.follow {
+  display: grid;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.timeline article > div {
+  white-space: normal;
+}
+.timeline article p {
+  white-space: pre-line;
+}
+.timeline article p,
+.timeline article h3 {
+  margin: 8px 0;
+}
+.timeline article details p {
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .follow {
+    width: 100%;
+  }
+}

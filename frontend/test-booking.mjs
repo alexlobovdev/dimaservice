@@ -8,12 +8,13 @@ const server = createServer(async (req, res) => {
   if (
     [
       "/app.js",
-      "/workshop.js",
+
       "/http-guard.js",
       "/style.css",
       "/icons.js",
       "/car.jpg",
-    ].includes(path)
+    ].includes(path) ||
+    /^\/components\/[a-z-]+\.(js|css)$/.test(path)
   ) {
     res.setHeader(
       "Content-Type",
@@ -137,12 +138,16 @@ try {
   );
   await page.click("#done");
   slots = [];
-  await page.evaluate(() => book(1));
+  await page.evaluate(async () =>
+    (await import("/components/booking.js")).book(1),
+  );
   assert(await page.locator("#schedule-empty").isVisible());
   assert(await page.locator("#continue").isDisabled());
   await page.click(".close");
   offline = true;
-  await page.evaluate(() => book(1));
+  await page.evaluate(async () =>
+    (await import("/components/booking.js")).book(1),
+  );
   assert(await page.getByText("Не удалось загрузить календарь").isVisible());
   offline = false;
   slots = ["2026-12-29 10:00", "2026-12-29 10:30", "2027-01-02 11:00"];

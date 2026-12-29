@@ -153,7 +153,36 @@ class Portal
             return [];
         }
 
-        return ['email' => $a->email, 'visits' => DB::table('visits')->where('account_id', $a->id)->orderByDesc('slot')->get(['id', 'service', 'slot', 'status', 'name', 'phone', 'car', 'minutes', 'note'])];
+        if ($mode === 'resolve') {
+            $r->validate(['visit' => 'required|integer', 'revision' => 'required|integer', 'resolved' => 'required|boolean']);
+            $owned = DB::table('visits')->where('account_id', $a->id)->where('status', 'Выполнена')->where('id', $r->integer('visit'));
+            $report = DB::table('documents')->whereIn('visit_id', $owned->select('id'))->where('kind', 'done')->latest('id')->first();
+            abort_unless($report && $report->revision == $r->integer('revision'), 404);
+            DB::table('documents')->where('id', $report->id)->update(['resolved_at' => $r->boolean('resolved') ? now() : null]);
+
+            return [];
+        }
+        $visits = DB::table('visits')->where('account_id', $a->id)->orderByDesc('slot')
+            ->get(['id', 'service', 'slot', 'status', 'name', 'phone', 'car', 'minutes', 'note', 'identifier', 'vehicle_id']);
+        // Only publish customer-facing recommendations from a generated completion act.
+        $reports = DB::table('documents')->where('kind', 'done')
+            ->whereIn('visit_id', $visits->where('status', 'Выполнена')->pluck('id'))
+            ->orderBy('id')->get(['visit_id', 'snapshot', 'revision', 'resolved_at'])->keyBy('visit_id');
+        foreach ($visits as $visit) {
+            if ($report = $reports->get($visit->id)) {
+                $order = json_decode($report->snapshot, true);
+                $visit->report = array_intersect_key($order, array_flip([
+                    'recommendations', 'priority', 'dueDate', 'dueMileage', 'serviceId', 'mileage', 'warranty', 'issued', 'created',
+                ]));
+                $visit->report['revision'] = $report->revision;
+                $visit->report['resolved'] = $report->resolved_at !== null;
+                $visit->report['lines'] = array_values(array_filter($order['lines'], fn ($line) => in_array($line['state'] ?? 'Основная', ['Основная', 'Согласована'], true)));
+                $visit->report['checks'] = array_values(array_filter($order['checks'] ?? [], fn ($check) => $check['result'] !== 'Не проверено'));
+                $visit->identifier = $order['vehicle']['plate'] ?? $visit->identifier;
+            }
+        }
+
+        return ['email' => $a->email, 'visits' => $visits];
     }
 
     public function book(Request $r)
@@ -223,11 +252,12 @@ class Portal
         foreach ($visits as $visit) {
             $visit->vehicle = $vehicles->get($visit->vehicle_id);
         }
+        $defaults = json_decode(DB::table('workshop_settings')->where('id', 1)->value('defaults') ?? '{}');
         if ($master) {
-            return compact('visits');
+            return compact('visits', 'defaults');
         }
 
-        return ['services' => DB::table('services')->orderBy('id')->get(), 'visits' => $visits,
+        return ['defaults' => $defaults, 'services' => DB::table('services')->orderBy('id')->get(), 'visits' => $visits,
             'channels' => $this->channels(), 'failed' => DB::table('outbox')->where('tries', '>=', 5)->count()];
     }
 }

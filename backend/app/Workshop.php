@@ -36,6 +36,8 @@ class Workshop
             'lookup' => $this->lookup($request),
             'decode' => $this->decode($request),
             'vehicle' => $this->save($request),
+            'documents' => $this->documents($request),
+            'settings' => $this->settings($request),
             'order' => $this->order($request),
         };
     }
@@ -155,19 +157,83 @@ class Workshop
         });
     }
 
+    private function settings(Request $request)
+    {
+        abort_if($request->header('X-Role') === 'master', 403);
+        $values = $request->validate([
+            'company' => 'required|string|max:500', 'payment' => 'nullable|string|max:500',
+            'warranty' => 'nullable|string|max:1000', 'bank' => 'nullable|string|max:500',
+        ]);
+        DB::table('workshop_settings')->updateOrInsert(['id' => 1], ['defaults' => json_encode($values, JSON_THROW_ON_ERROR)]);
+
+        return $values;
+    }
+
+    private function documents(Request $request)
+    {
+        $request->validate(['visit' => 'required|integer|min:1', 'document' => 'nullable|integer|min:1']);
+        $q = DB::table('documents')->where('visit_id', $request->integer('visit'));
+        if ($id = $request->integer('document')) {
+            $doc = $q->find($id);
+            abort_unless($doc, 404);
+
+            return ['kind' => $doc->kind, 'order' => json_decode($doc->snapshot), 'revision' => $doc->revision];
+        }
+
+        return ['documents' => $q->orderByDesc('id')->get(['id', 'kind', 'revision', 'created_at'])];
+    }
+
     private function order(Request $request)
     {
-        $request->validate(['visit' => 'required|integer|min:1', 'revision' => 'required|integer|min:0']);
+        $request->validate(['visit' => 'required|integer|min:1', 'revision' => 'required|integer|min:0',
+            'kind' => 'sometimes|in:save,estimate,intake,inspection,contract,extra,invoice,done,release,warranty']);
+        $kind = $request->input('kind', 'save');
         $order = $request->validate([
             'date' => 'required|date_format:Y-m-d', 'technician' => 'required|string|max:100',
             'company' => 'required|string|max:500', 'mileage' => 'nullable|integer|between:0,9999999',
             'condition' => 'nullable|string|max:1500', 'recommendations' => 'nullable|string|max:1500',
-            'lines' => 'required|array|min:1|max:60|list', 'lines.*' => 'array:title,qty,price',
-            'lines.*.title' => 'required|string|max:150', 'lines.*.qty' => 'required|integer|between:1,999',
+            'customer' => 'nullable|string|max:150', 'address' => 'nullable|string|max:300',
+            'aggregates' => 'nullable|string|max:200', 'request' => 'nullable|string|max:1000',
+            'deadline' => 'nullable|date_format:Y-m-d|after_or_equal:date', 'issued' => 'nullable|date_format:Y-m-d|after_or_equal:date',
+            'payment' => 'nullable|string|max:500', 'warranty' => 'nullable|string|max:1000', 'bank' => 'nullable|string|max:500',
+            'prepaid' => 'nullable|numeric|decimal:0,2|between:0,99999999',
+            'equipment' => 'nullable|string|max:800', 'fuel' => 'nullable|string|max:40',
+            'customerParts' => 'nullable|string|max:1500', 'returns' => 'nullable|string|max:1000',
+            'approval' => 'nullable|string|max:800', 'comments' => 'nullable|string|max:1000',
+            'priority' => 'sometimes|in:Планово,В ближайшее время,Срочно',
+            'dueDate' => 'nullable|date_format:Y-m-d', 'dueMileage' => 'nullable|integer|between:0,9999999',
+            'serviceId' => 'nullable|integer|min:0',
+            'checks' => 'sometimes|array|list|max:20', 'checks.*' => 'array:area,result,note',
+            'checks.*.area' => 'required|string|max:80', 'checks.*.result' => 'required|in:Не проверено,Исправно,Наблюдать,Требует ремонта',
+            'checks.*.note' => 'nullable|string|max:300',
+            'lines' => 'required|array|min:1|max:60|list', 'lines.*' => 'array:title,qty,price,group,ref,state,unit',
+            'lines.*.group' => 'sometimes|in:Работа,Запчасть,Материал',
+            'lines.*.ref' => 'nullable|string|max:80', 'lines.*.unit' => 'sometimes|in:шт.,л,кг,м,нормо-ч,компл.',
+            'lines.*.state' => 'sometimes|in:Основная,На согласовании,Согласована,Отказ',
+            'lines.*.title' => 'required|string|max:150', 'lines.*.qty' => 'required|numeric|decimal:0,3|between:0.001,999',
             'lines.*.price' => 'present|nullable|numeric|decimal:0,2|between:0,9999999',
         ]);
 
-        return DB::transaction(function () use ($request, $order) {
+        $billed = array_filter($order['lines'], fn ($l) => in_array($l['state'] ?? 'Основная', ['Основная', 'Согласована'], true));
+        if (in_array($kind, ['contract', 'invoice', 'done', 'release', 'warranty'])) {
+            abort_if(! $billed || array_filter($billed, fn ($l) => $l['price'] === null), 422);
+            abort_if(array_filter($billed, fn ($l) => ($l['state'] ?? '') === 'Согласована') && empty($order['approval']), 422);
+        }
+        if ($kind === 'extra') {
+            $extra = array_filter($order['lines'], fn ($l) => ($l['state'] ?? '') === 'На согласовании');
+            abort_if(! $extra || array_filter($extra, fn ($l) => $l['price'] === null), 422);
+        }
+        if ($kind === 'contract') {
+            abort_if(empty($order['deadline']) || empty($order['payment']) || empty($order['address']), 422);
+        }
+        if ($kind === 'invoice') {
+            abort_if(empty($order['bank']), 422);
+        }
+        if ($kind === 'warranty') {
+            abort_if(empty($order['warranty']), 422);
+        }
+
+        return DB::transaction(function () use ($request, $order, $kind) {
             $visit = DB::table('visits')->lockForUpdate()->find($request->integer('visit'));
             abort_unless($visit, 404);
             abort_unless($visit->revision == $request->integer('revision'), 409);
@@ -176,8 +242,16 @@ class Workshop
                 unset($vehicle->memo);
             }
             $order['vehicle'] = $vehicle;
+            $order['contact'] = ['phone' => $visit->phone, 'name' => $visit->name, 'car' => $visit->car,
+                'identifier' => $visit->identifier, 'service' => $visit->service, 'note' => $visit->note];
+            $order['created'] = now()->toDateString();
+            $snapshot = json_encode($order, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            if ($kind !== 'save') {
+                DB::table('documents')->insert(['visit_id' => $visit->id, 'kind' => $kind, 'revision' => $visit->revision + 1,
+                    'snapshot' => $snapshot, 'created_at' => now()]);
+            }
             DB::table('visits')->where('id', $visit->id)->update([
-                'work_order' => json_encode($order, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'work_order' => $snapshot,
                 'revision' => $visit->revision + 1,
             ]);
 

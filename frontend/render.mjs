@@ -1,3 +1,5 @@
+import { book, e, info, icon, line } from "./server/catalog.mjs";
+import { landing } from "./server/landing.mjs";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 const site = "https://dimaservice.ru";
@@ -5,61 +7,6 @@ const shell = readFileSync(
   new URL("./public/index.html", import.meta.url),
   "utf8",
 );
-const e = (s) =>
-  String(s ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll('"', "&quot;");
-const icon = (n) => '<i data-lucide="' + n + '"></i>';
-const info = {
-  "Диагностика автомобиля": [
-    "scan-line",
-    "Если загорелся индикатор на панели или появился незнакомый звук, опишите это при записи. Для проверки электроники выберите компьютерную диагностику, для стука на неровностях — осмотр ходовой.",
-  ],
-  "ТО и замена масла": [
-    "droplets",
-    "Можно записаться отдельно на замену моторного масла или выбрать ТО с воздушным и салонным фильтрами. Укажите пробег, двигатель и год выпуска автомобиля.",
-  ],
-  "Ремонт подвески": [
-    "settings-2",
-    "Здесь собраны работы со ступицами, стойками, рычагами и сайлентблоками. При записи уточните сторону и ось автомобиля. Если источник стука неизвестен, начните с диагностики ходовой.",
-  ],
-  "Ремонт тормозов": [
-    "disc-3",
-    "Выберите переднюю, заднюю или обе оси. Для каждой есть варианты замены только колодок или дисков вместе с колодками.",
-  ],
-  "Ремонт двигателя": [
-    "cog",
-    "В разделе собраны работы с приводом ГРМ, ремнями и уплотнениями двигателя. Укажите объём и код двигателя, если он известен.",
-  ],
-  Автоэлектрика: [
-    "zap",
-    "Снимаем и устанавливаем стартеры и генераторы, устраняем локальные повреждения проводки. Ремонт самих агрегатов выполняет сторонний сервис.",
-  ],
-  "Замена масла в КПП и трансмиссии": [
-    "shuffle",
-    "Укажите тип коробки передач. Для АКПП доступны два варианта частичной замены масла — с фильтром и без него. Масло в мосту и раздаточной коробке меняется отдельно.",
-  ],
-  "Охлаждение и отопление": [
-    "thermometer-snowflake",
-    "Работы с антифризом, радиаторами, помпой и отопителем салона. При записи опишите, где заметили течь или когда перестала греть печка.",
-  ],
-  "Ремонт топливной системы": [
-    "fuel",
-    "Доступны замена бензонасоса и уплотнений форсунок. Для уточнения объёма работ сообщите тип двигателя и модель автомобиля.",
-  ],
-  "Ремонт выхлопной системы": [
-    "wind",
-    "Выберите сварку выхлопной системы, замену гофры или кислородного датчика. Если есть результаты диагностики, укажите код ошибки.",
-  ],
-  "Ошиповка шин": [
-    "circle-dot",
-    "Цена рассчитывается за один шип, а время указано для одной шины. При записи сообщите количество шин. Шиномонтаж не выполняется.",
-  ],
-};
-function line(s) {
-  return `<a class="line" href="${e(s.url)}"><span>${e(s.title)}<small>≈ ${s.minutes} мин.</small></span><b>${e(s.price || "По запросу")}</b>${icon("chevron-right")}</a>`;
-}
 const business = {
   "@type": "AutoRepair",
   "@id": site + "/#service",
@@ -77,8 +24,6 @@ const business = {
   areaServed: "Тюмень",
   openingHours: "Mo-Su 10:00-22:00",
 };
-const book = (id, label) =>
-  `<button data-book="${id}">${label} ${icon("arrow-right")}</button>`;
 const hours = "Тюмень, ул. Паровозная, 8, стр. 1 · Ежедневно с 10:00 до 22:00";
 const footer =
   "<footer>© DimaService · " +
@@ -119,76 +64,7 @@ createServer(async (req, res) => {
     const item = services.find((s) => s.url === path),
       group = item || groups.find((g) => g.group === path);
     if (path === "/") {
-      const cards = [
-        ["Диагностика", 0],
-        ["ТО и замена масла", 1],
-        ["Подвеска", 2],
-        ["Тормозная система", 3],
-        ["Двигатель", 4],
-        ["Автоэлектрика", 5],
-        ["Трансмиссия", 6],
-        ["Охлаждение и отопление", 7],
-        ["Топливная система", -1],
-        ["Выхлопная система", 8],
-        ["Ошиповка шин", -1],
-      ];
-      // Yandex indexes the complex under house 8. Keep the building in the written address.
-      const point = "65.511852,57.138448";
-      const mapParams = `ll=${point}&amp;pt=${point},pm2blm&amp;z=17`;
-      const map = "https://yandex.ru/maps/?" + mapParams;
-      body = `<section class="hero" id="diagnosis">
-        <img class="hero-car" fetchpriority="high" src="/assets/hero.webp" alt="">
-        <div class="hero-copy">
-          <h1>Автосервис<br><span>в Тюмени</span></h1>
-          <p>Диагностика, техобслуживание и ремонт<br> легковых автомобилей на Паровозной, 8, стр. 1</p>
-          <div class="actions"><button id="hero-start">Записаться онлайн ${icon("arrow-right")}</button><a class="btn secondary" href="#services">Услуги и цены</a></div>
-        </div>
-      </section>
-      <div class="heading" id="services"><h2>Услуги и цены</h2><label class="search">${icon("search")}<input placeholder="Найти услугу" aria-label="Найти услугу" type="search"></label></div>
-      <div class="grid">${groups
-        .map((g) => {
-          const [label, position] = cards[rank(g) - 1] || [g.category, -1];
-          const rows = services.filter((s) => s.group === g.group);
-          const costs = rows
-            .map(
-              (s) => s.price?.replaceAll(" ", "").match(/^(?:от)?(\d+)/)?.[1],
-            )
-            .filter(Boolean);
-          const min = costs.length
-            ? String(Math.min(...costs)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")
-            : "";
-          const price =
-            rows.length === 1 ? rows[0].price : min ? "от " + min + " ₽" : "";
-          return `<a href="${e(g.group)}" class="card"><strong>${e(label)}</strong><small>${e(price || "По запросу")}</small><span class="circle">${icon("arrow-up-right")}</span>${position >= 0 ? `<span class="part part-${position}"></span>` : icon(info[g.category]?.[0] || "wrench")}</a>`;
-        })
-        .join("")}
-      <button class="card help" data-book="0"><strong>Что-то стучит?</strong><small>Запись по симптомам</small><span class="circle">${icon("arrow-right")}</span>${icon("stethoscope")}</button></div>
-      <section id="about"><div><h2>О сервисе</h2><p>DimaService — автосервис на Паровозной в Тюмени. От замены масла до ремонта двигателя — выбирайте работу в каталоге или опишите, что случилось с машиной.</p>
-      ${book(0, "Записаться на диагностику")}</div>
-      <div class="steps">${[
-        [
-          "calendar-days",
-          "Выберите время",
-          "Календарь учитывает длительность работы. Записаться можно без регистрации.",
-        ],
-        [
-          "phone",
-          "Подтвердите запись",
-          "Мастер позвонит, уточнит детали и стоимость.",
-        ],
-        [
-          "clipboard-list",
-          "Следите за ремонтом",
-          "Статус заявки и история визитов доступны в личном кабинете.",
-        ],
-      ]
-        .map(
-          ([i, t, p]) =>
-            `<div>${icon(i)}<div><b>${t}</b><p>${p}</p></div></div>`,
-        )
-        .join("")}</div></section>
-      <section id="contacts"><div><h2>Как нас найти</h2><p>${icon("map-pin")} Тюмень, ул. Паровозная, 8, стр. 1</p><p>${icon("clock-3")} Ежедневно с 10:00 до 22:00</p><a class="btn" href="https://yandex.ru/maps/?rtext=~57.138448,65.511852&amp;rtt=auto" target="_blank" rel="noopener">${icon("navigation")} Построить маршрут</a><a class="map-link" href="${map}" target="_blank" rel="noopener">Открыть в Яндекс Картах ↗</a></div>
-      <iframe loading="lazy" title="DimaService на карте Тюмени" src="https://yandex.ru/map-widget/v1/?${mapParams}" allowfullscreen></iframe></section>`;
+      body = landing(groups, services, rank);
     } else if (group) {
       const list = services.filter(
         (s) => s.group === group.group && s.id !== item?.id,

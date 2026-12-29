@@ -120,6 +120,51 @@ if (process.env.MASTER_KEY) {
   assert.equal(JSON.parse(byVin.history[0].work_order).lines[0].price, "12.40");
   const clientData = await call("client/history", {}, upgrade.token);
   assert.equal(clientData.visits[0].work_order, undefined);
+  await shop("settings", { company: "Test" }, 403);
+  await call("workshop/settings", { company: "DimaService" }, "test");
+  const extra = {
+    title: "Extra",
+    price: "1500",
+    qty: "1.5",
+    state: "На согласовании",
+  };
+  const report = {
+    ...order,
+    revision: 1,
+    kind: "done",
+    recommendations: "Проверить подвеску",
+    priority: "Срочно",
+    dueMileage: 62000,
+    serviceId: 2,
+    approval: "internal",
+    lines: [...order.lines, extra],
+  };
+  await shop("order", { ...report, kind: "contract" }, 422);
+  await shop("order", report);
+  const docs = (await shop("documents", { visit: guest.id })).documents;
+  assert.equal(docs.length, 1);
+  const document = docs[0].id;
+  await shop("documents", { visit: id, document }, 404);
+  await shop("order", { ...order, revision: 2 });
+  assert.equal(
+    (await shop("documents", { visit: guest.id, document })).order.lines.length,
+    2,
+  );
+  const history = async () =>
+    (await call("client/history", {}, upgrade.token)).visits[0].report;
+  assert.equal(await history(), undefined);
+  await call("status", { id: guest.id, status: "Выполнена" }, "test");
+  const visible = await history();
+  assert.equal(visible.lines.length, 1);
+  assert.equal(visible.recommendations, report.recommendations);
+  assert.equal(visible.approval, undefined);
+  assert.equal(visible.vehicle, undefined);
+  const resolve = { visit: guest.id, revision: 2, resolved: true };
+  await call("client/resolve", resolve, token, 404);
+  await call("client/resolve", resolve, upgrade.token);
+  assert.equal((await history()).resolved, true);
+  await call("client/resolve", { ...resolve, resolved: false }, upgrade.token);
+  assert.equal((await history()).resolved, false);
 }
 console.log(
   "API, catalog, guest upgrade, permissions and workshop tests passed.",
