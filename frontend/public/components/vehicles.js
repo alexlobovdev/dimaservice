@@ -1,3 +1,4 @@
+import { externalHistory } from "./reports.js";
 import { esc, icon, paint, field, api } from "./core.js";
 import {
   carKey,
@@ -71,7 +72,11 @@ export function vehicleSearch(root, visit) {
   }
   paint();
 }
-function vehicleForm(root, { vehicle: car, history, plateApi }, visit) {
+function vehicleForm(
+  root,
+  { vehicle: car, history, plateApi, report, identifier },
+  visit,
+) {
   const fields = [
     ["plate", "Госномер"],
     ["vin", "VIN"],
@@ -94,8 +99,9 @@ function vehicleForm(root, { vehicle: car, history, plateApi }, visit) {
     <h3>${car.id ? "Карточка автомобиля" : "Новый автомобиль"}</h3>
     <div class="fields">${fields.map(([k, label, extra]) => field(label, k, car[k] ?? (k === "model" ? visit?.car : ""), extra)).join("")}</div>
     <div class="actions"><button class="secondary" type="button" data-decode="vin">Расшифровать VIN</button>
-    ${plateApi ? '<button class="secondary" type="button" data-decode="plate">Запросить по номеру</button>' : ""}</div>
-    <small class="source">По VIN отправим в NHTSA только первые 11 символов. Доступны не все модели. ${plateApi ? "Запрос по номеру через AvtoVinCod оплачивается по тарифу сервиса." : "По госномеру доступен поиск по базе сервиса."}</small>
+    </div>
+    <small class="source">По VIN отправим в NHTSA только первые 11 символов. Доступны не все модели.</small>
+    <div class="external"></div>
     <label>Заметки мастера<textarea rows="3" name="memo" maxlength="2000">${esc(car.memo)}</textarea></label>
     <output role="alert"></output><button type="submit">${visit ? "Сохранить для записи №" + visit.id : "Сохранить карточку"}</button></form>
     <div class="history panel-box"><h3>История обслуживания</h3>${
@@ -116,6 +122,7 @@ function vehicleForm(root, { vehicle: car, history, plateApi }, visit) {
         .join("") || '<p class="muted">Визитов ещё не было.</p>'
     }</div></div>`;
   const form = root.querySelector("form");
+  externalHistory(form, { plateApi, report, identifier });
   const output = form.querySelector("output");
   const mileage = form.elements.mileage;
   mileage.oninput = () => {

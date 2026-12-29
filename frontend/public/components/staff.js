@@ -1,3 +1,4 @@
+import { providerSettings } from "./reports.js";
 import {
   $,
   main,
@@ -95,8 +96,10 @@ export function admin() {
     visitList(items, visits);
   } else if (tab === 1) {
     vehicleSearch(items);
-  } else if (tab === 4) settings(items);
-  else if (tab === 2)
+  } else if (tab === 4) {
+    settings(items);
+    providerSettings(items, data);
+  } else if (tab === 2)
     items.innerHTML =
       clients
         .map((phone) => {

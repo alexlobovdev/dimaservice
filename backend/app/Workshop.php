@@ -38,6 +38,8 @@ class Workshop
             'vehicle' => $this->save($request),
             'documents' => $this->documents($request),
             'settings' => $this->settings($request),
+            'report' => VehicleReport::request($request),
+            'provider' => VehicleReport::configure($request),
             'order' => $this->order($request),
         };
     }
@@ -59,7 +61,9 @@ class Workshop
         return [
             'vehicle' => $vehicle ?? [$field => $value],
             'history' => $history->orderByDesc('slot')->get(['id', 'slot', 'status', 'service', 'name', 'phone', 'note', 'work_order']),
-            'plateApi' => (bool) env('AVC_TOKEN'),
+            'plateApi' => (bool) VehicleReport::token(),
+            'report' => VehicleReport::latest($value),
+            'identifier' => $value,
         ];
     }
 
@@ -68,20 +72,7 @@ class Workshop
         $input = $request->validate(['identifier' => 'required|string|max:30', 'type' => 'required|in:plate,vin']);
         $value = self::identifier($input['identifier'], $input['type']);
         try {
-            if (strlen($value) !== 17) {
-                abort_unless(env('AVC_TOKEN'), 503);
-                $response = Http::withToken(env('AVC_TOKEN'))->connectTimeout(4)->timeout(48)
-                    ->get('https://api.avtovincod.ru/gos2vin', ['plate' => $value]);
-                abort_unless($response->successful(), 503);
-                $v = $response->json();
-                abort_unless(! empty($v['success']) && empty($v['testMode']), 404);
-
-                return array_filter([
-                    'model' => trim(($v['brand'] ?? '').' '.($v['model'] ?? '')),
-                    'year' => $v['year'] ?? '', 'vin' => $v['vin'] ?? '',
-                    'engine' => empty($v['enginePower']) ? '' : $v['enginePower'].' л.с.',
-                ]);
-            }
+            abort_unless(strlen($value) === 17, 422);
             // Mask the serial number. Only use decoded values as editable suggestions.
             $partial = substr($value, 0, 11).'******';
             $response = Http::connectTimeout(4)->timeout(10)

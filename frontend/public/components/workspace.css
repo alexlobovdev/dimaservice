@@ -170,3 +170,25 @@ order-lines {
     width: 100%;
   }
 }
+.external {
+  display: grid;
+  gap: 10px;
+  background: #f4f7fc;
+  padding: 14px;
+  border-radius: 14px;
+}
+.external .secondary {
+  background: white;
+  color: var(--blue);
+}
+.external summary {
+  font-weight: 700;
+  font-size: 14px;
+}
+.external p {
+  font-size: 14px;
+  margin: 4px 0;
+}
+#items > .panel-box {
+  margin: 20px 0;
+}

@@ -8,7 +8,6 @@ const server = createServer(async (req, res) => {
   if (
     [
       "/app.js",
-
       "/http-guard.js",
       "/style.css",
       "/icons.js",
@@ -179,6 +178,108 @@ try {
   assert.equal(await page.locator("dialog").evaluate((el) => el.open), false);
   await page.goto(root + "/#diagnosis");
   await page.waitForSelector("#calendar-days button");
+  const visit = {
+    id: 12,
+    name: "Анна",
+    phone: "+79000000000",
+    car: "Kia Rio",
+    identifier: "А123ВС72",
+    service: "Замена масла",
+    minutes: 60,
+    status: "Выполнена",
+    slot: slots[0],
+    revision: 0,
+  };
+  const report = {
+    recommendations: "Проверить подвеску",
+    priority: "Срочно",
+    serviceId: 1,
+    revision: 1,
+    lines: [{ group: "Работа", title: "Осмотр", qty: 1, price: 1500 }],
+    checks: [],
+  };
+  await page.route("**/api/**", async (route) => {
+    const request = route.request(),
+      url = new URL(request.url()).pathname;
+    const respond = (json) => route.fulfill({ json });
+    if (url === "/api/manage")
+      return respond({ visits: [visit], defaults: {} });
+    if (url === "/api/client/history")
+      return respond({ visits: [{ ...visit, report }] });
+    if (url === "/api/client/resolve") return respond([]);
+    if (url === "/api/workshop/lookup")
+      return respond({
+        vehicle: { plate: visit.identifier, model: visit.car },
+        identifier: visit.identifier,
+        history: [visit],
+        plateApi: false,
+      });
+    if (url === "/api/workshop/documents") return respond({ documents: [] });
+    if (url === "/api/workshop/order")
+      return respond({
+        order: {
+          ...request.postDataJSON(),
+          contact: visit,
+          created: "2026-12-29",
+        },
+        revision: 1,
+      });
+    return route.fallback();
+  });
+  await page.goto(root + "/client");
+  await page.click("[data-resolve]");
+  await page.waitForSelector("[data-follow]", { state: "detached" });
+  await page.click(".timeline summary");
+  await page.click("[data-resolve]");
+  await page.click("[data-follow]");
+  await page.locator("[data-slot]").first().click();
+  await page.click("#continue");
+  assert.equal(await page.inputValue('[name="identifier"]'), visit.identifier);
+  assert(
+    (await page.inputValue('[name="note"]')).includes(report.recommendations),
+  );
+  await page.goto(root + "/master");
+  await page.fill('[name="password"]', "master");
+  await page.click(".panel button");
+  await page.click("[data-car]");
+  await page.waitForSelector('[name="vin"]');
+  assert.equal(await page.inputValue('[name="plate"]'), visit.identifier);
+  await page.click(".close");
+  await page.click("[data-order]");
+  await page.fill('[name="technician"]', "Мастер");
+  await page.fill('[name="price"]', "1230.50");
+  await page.click("#add-line");
+  await page
+    .locator('#lines [name="title"]')
+    .last()
+    .fill("Несогласованная работа");
+  await page.locator('#lines [name="price"]').last().fill("500");
+  assert.equal(await page.locator('[name="kind"] option').count(), 9);
+  for (const width of [320, 390, 1024]) {
+    await page.setViewportSize({ width, height: 840 });
+    assert(
+      await page
+        .locator("dialog")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      "Order overflow at " + width,
+    );
+  }
+  await page.evaluate(() => {
+    window.print = () => {};
+  });
+  await page.selectOption('[name="kind"]', "done");
+  await page.click('[value="print"]');
+  await page.waitForSelector("#paper", { state: "attached" });
+  const text = await page.textContent("#paper");
+  assert(
+    text.includes("Акт выполненных работ") &&
+      !text.includes("Несогласованная работа"),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.waitForSelector("#order");
+  console.log(
+    "Client history, follow-up booking, staff lookup, order layout and printing passed.",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Booking UI passed: search, month/year navigation, unavailable dates, two steps, retained inputs, conflict recovery, request payload, success, empty/offline states, phone validation, responsive layout and direct diagnosis link.",

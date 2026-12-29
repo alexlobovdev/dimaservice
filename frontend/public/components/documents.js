@@ -198,7 +198,7 @@ export function editOrder(visit) {
   };
   show(`<span class="eyebrow">ЗАПИСЬ №${visit.id}</span><h2>Заказ-наряд</h2>
     <p>${esc(visit.name)} · ${esc(visit.car)} · ${esc(carKey(visit))}</p>
-    <form id="order">
+    <form id="order"><button hidden value="save" type="submit"></button>
     <div class="fields">${field("Должность и ФИО мастера", "technician", o.technician, "required")}${field("Дата приёмки", "date", o.date, 'required type="date"')}
     ${field("Пробег, км", "mileage", o.mileage, 'type="number" min="0" max="9999999"')}${field("Срок выполнения", "deadline", o.deadline, 'type="date"')}</div>
     <details><summary>Заказчик и приёмка</summary>

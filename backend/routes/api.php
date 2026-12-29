@@ -10,4 +10,4 @@ Route::post('hook/{channel}', [Portal::class, 'hook']);
 Route::post('{action}', [Portal::class, 'admin'])->whereIn('action', ['manage', 'service', 'status'])->middleware('throttle:120,1,staff');
 Route::post('client/{mode}', [Portal::class, 'client'])->whereIn('mode', ['login', 'register', 'history', 'logout', 'resolve'])->middleware('throttle:30,5,client');
 Route::post('workshop/{action}', [Workshop::class, 'handle'])
-    ->whereIn('action', ['lookup', 'decode', 'vehicle', 'order', 'settings', 'documents'])->middleware('throttle:60,1,workshop');
+    ->whereIn('action', ['lookup', 'decode', 'vehicle', 'order', 'settings', 'documents', 'provider', 'report'])->middleware('throttle:60,1,workshop');

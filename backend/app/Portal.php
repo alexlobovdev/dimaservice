@@ -257,7 +257,7 @@ class Portal
             return compact('visits', 'defaults');
         }
 
-        return ['defaults' => $defaults, 'services' => DB::table('services')->orderBy('id')->get(), 'visits' => $visits,
+        return ['connected' => (bool) VehicleReport::token(), 'defaults' => $defaults, 'services' => DB::table('services')->orderBy('id')->get(), 'visits' => $visits,
             'channels' => $this->channels(), 'failed' => DB::table('outbox')->where('tries', '>=', 5)->count()];
     }
 }

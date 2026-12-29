@@ -30,6 +30,7 @@ jobs:
           composer install --no-interaction --prefer-dist
           export DB_DATABASE="$PWD/database/test.sqlite"
           touch "$DB_DATABASE"
+          DB_DATABASE=:memory: php ../test-reports.php
           php artisan migrate --force
           php -S 127.0.0.1:8097 -t public &
           CATALOG=http://127.0.0.1:8097/api/catalog node ../frontend/render.mjs &
@@ -44,6 +45,10 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npx playwright install --with-deps chromium
-          npm test
+          if command -v google-chrome >/dev/null; then
+            CHROME_CHANNEL=chrome npm test
+          else
+            npx playwright install --with-deps chromium
+            npm test
+          fi
       - run: echo DB_PASSWORD=ci >.env && docker compose config -q && docker compose build backend frontend renderer
